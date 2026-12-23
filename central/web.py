@@ -17,6 +17,7 @@ from . import repository
 
 log = logging.getLogger("central.web")
 PAGE = Template((Path(__file__).parent / "web.html").read_text(encoding="utf-8"))
+STYLE = (Path(__file__).parent / "web.css").read_text(encoding="utf-8")
 
 STATUSES = {
     "pending": "Pendiente",
@@ -34,7 +35,7 @@ EVENTS = {
 }
 
 
-def render_row(row: Mapping[str, Any]) -> str:
+def render_row(row: Mapping[str, Any], opened: bool = False) -> str:
     """Todo dato se escapa: el contenido viene de otros equipos y de usuarios."""
     text = {key: escape(str(value)) for key, value in row.items() if value is not None}
     created = row["created_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
@@ -45,7 +46,7 @@ def render_row(row: Mapping[str, Any]) -> str:
         f"{escape(event['detail'] or '')}</li>"
         for event in row["events"] or []
     )
-    return f"""<details>
+    return f"""<details{' open' if opened else ''}>
   <summary>
     <time>{created}</time>
     <span class="who">Persona {text['recipient_id']}<small>{text.get('address', 'sin dirección')}</small></span>
@@ -63,13 +64,16 @@ def render_row(row: Mapping[str, Any]) -> str:
 
 
 def render_page(
-    rows: list[dict[str, Any]], company_id: int, recipient_id: int | None, status: str | None
+    rows: list[dict[str, Any]], company_id: int, recipient_id: int | None, status: str | None,
+    nav: str = "",
 ) -> str:
     options = "".join(
         f'<option value="{key}"{" selected" if key == status else ""}>{name}</option>'
         for key, name in STATUSES.items()
     )
     return PAGE.substitute(
+        style=STYLE,
+        nav=nav,
         company=company_id,
         recipient="" if recipient_id is None else recipient_id,
         options=options,
@@ -79,6 +83,8 @@ def render_page(
 
 
 class Handler(BaseHTTPRequestHandler):
+    nav = ""  # quien la extienda puede agregar enlaces a otras páginas
+
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         if url.path != "/":
@@ -94,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(400, "Estado desconocido")
         with repository.connect() as conn:
             rows = repository.history(conn, company_id, recipient_id, status)
-        self.respond(200, render_page(rows, company_id, recipient_id, status))
+        self.respond(200, render_page(rows, company_id, recipient_id, status, self.nav))
 
     def respond(self, code: int, body: str) -> None:
         content = body.encode()

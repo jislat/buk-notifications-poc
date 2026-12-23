@@ -1,0 +1,191 @@
+"""Simulador en el navegador: python -m ejemplo.simulador
+
+Agrega al historial una página para enviar como cada equipo y provocar casos
+borde. Es solo para la demo: no forma parte de la central.
+"""
+import argparse
+import logging
+import uuid
+from html import escape
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from string import Template
+from urllib.parse import parse_qs, urlsplit
+
+import psycopg
+
+from central import config, repository, web
+
+from . import clima
+from .casos import CASES, Result, run_case, send_as_team
+from .directorio import COMPANY, PEOPLE
+
+PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="utf-8"))
+NAV = '<nav><a href="/enviar">Simulador</a> <a href="/">Historial</a></nav>'
+SHOWN = 8  # envíos que se muestran abiertos en el resultado
+
+TEAMS = {
+    "personas": ("Personas", "Feliz cumpleaños", "Año", "number", "2026",
+                 "Repite el mismo año para ver la deduplicación."),
+    "clima": ("Clima", "Invitación a una encuesta", "Nombre de la encuesta", "text", "Clima 2026",
+              "Se crea la encuesta y sus avisos juntos."),
+    "seguridad": ("Seguridad", "Alerta de inicio de sesión", "Ciudad", "text", "Santiago",
+                  "Prioridad alta: sale antes que el resto."),
+}
+HINTS = {3: "proveedor caído", 4: "correo inválido", 5: "sin correo"}
+
+RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
+
+
+def render_simulator(disabled: bool) -> str:
+    people = "".join(
+        f'<label class="check"><input type="checkbox" name="person" value="{person.id}"'
+        f'{" checked" if person.id <= 2 else ""}> {person.first_name}'
+        f'{f" <small>{HINTS[person.id]}</small>" if person.id in HINTS else ""}</label>'
+        for person in PEOPLE.values()
+    )
+    teams = "".join(
+        f"""<form class="card" method="post" action="/enviar">
+  <h3>{name}</h3><p>{what}</p>
+  <input type="hidden" name="team" value="{key}">
+  <label>{label} <input name="text" type="{kind}" value="{value}" required maxlength="80"></label>
+  <fieldset><legend>Destinatarios</legend>{people}</fieldset>
+  <button>Enviar como {name}</button><small>{hint}</small>
+</form>"""
+        for key, (name, what, label, kind, value, hint) in TEAMS.items()
+    )
+    cases = "".join(
+        f"""<form class="card" method="post" action="/enviar">
+  <h3>{case.title}</h3><p>{case.expected}</p>
+  <button name="case" value="{key}">Probar</button>
+</form>"""
+        for key, case in CASES.items()
+    )
+    channel = f"""<form class="channel" method="post" action="/enviar">
+  <span class="status {'failed' if disabled else 'sent'}">Correo {'apagado' if disabled else 'encendido'}</span>
+  <button name="channel" value="{'on' if disabled else 'off'}">{'Encender' if disabled else 'Apagar'}</button>
+</form>"""
+    content = (
+        f"<h1>Simulador de envíos</h1>{channel}"
+        f'<h2>Enviar como un equipo</h2><div class="grid">{teams}</div>'
+        f'<h2>Casos borde</h2><div class="grid">{cases}</div>'
+    )
+    return PAGE.substitute(style=web.STYLE, nav=NAV, title="Simulador", refresh="", content=content)
+
+
+def render_result(conn: psycopg.Connection, result: Result) -> str:
+    counts: dict[str, int] = dict(conn.execute(
+        """SELECT d.status, count(*) FROM deliveries d JOIN notifications n ON n.id = d.notification_id
+           WHERE n.request_id = ANY(%s) GROUP BY d.status""", (result.request_ids,)
+    ).fetchall())
+    active = counts.get("pending", 0) + counts.get("processing", 0)
+    # Si son muchas, se muestra solo la primera llamada y el resto queda en los totales
+    many = sum(counts.values()) > SHOWN
+    shown = result.request_ids[:1] if many else result.request_ids
+    rows = repository.history(conn, COMPANY, request_ids=shown)[:SHOWN]
+    lines = [escape(line) for line in result.lines]
+    order = sending_order(conn, result) if many and not active else None
+    if order:
+        lines.append(order)
+    total = " · ".join(f"{web.STATUSES[key]}: {count}" for key, count in sorted(counts.items()))
+    live = "Actualizando cada 2 segundos" if active else "Terminado"
+    content = (
+        f"<h1>{escape(result.title)}</h1>"
+        f"<p><b>Qué debería pasar:</b> {escape(result.expected)}</p>"
+        f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
+        + (f'<p class="count">{total} · <b>{live}</b></p>' if counts else "")
+        + "\n".join(web.render_row(row, opened=True) for row in rows)
+        + '<p><a href="/enviar">Volver al simulador</a></p>'
+    )
+    refresh = '<meta http-equiv="refresh" content="2">' if active else ""
+    return PAGE.substitute(style=web.STYLE, nav=NAV, title="Resultado", refresh=refresh, content=content)
+
+
+def sending_order(conn: psycopg.Connection, result: Result) -> str | None:
+    """Lugar en que salió la primera llamada entre todas las del caso."""
+    row = conn.execute(
+        """WITH sent AS (
+               SELECT n.request_id, row_number() OVER (ORDER BY e.occurred_at, e.id) AS place,
+                      count(*) OVER () AS total
+               FROM delivery_events e
+               JOIN deliveries d ON d.id = e.delivery_id
+               JOIN notifications n ON n.id = d.notification_id
+               WHERE e.event = 'sent' AND n.request_id = ANY(%s)
+           )
+           SELECT place, total FROM sent WHERE request_id = %s""",
+        (result.request_ids, result.request_ids[0]),
+    ).fetchone()
+    return (
+        f"<b>Se encoló última y salió en el lugar {row[0]} de {row[1]}.</b> "
+        f"El worker toma lotes de {config.WORKER_BATCH}, primero lo crítico, y los envía en paralelo."
+    ) if row else None
+
+
+class Handler(web.Handler):
+    nav = NAV
+
+    def do_GET(self) -> None:
+        url = urlsplit(self.path)
+        if url.path == "/enviar":
+            with repository.connect() as conn:
+                return self.respond(200, render_simulator("email" in repository.disabled_channels(conn)))
+        if url.path == "/resultado":
+            result = RESULTS.get(url.query)
+            if not result:
+                return self.redirect("/enviar")
+            with repository.connect() as conn:
+                return self.respond(200, render_result(conn, result))
+        super().do_GET()
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length") or 0)
+        form = parse_qs(self.rfile.read(min(length, 10_000)).decode(errors="replace"))
+        if urlsplit(self.path).path != "/enviar":
+            return self.respond(404, "No existe")
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return self.respond(403, "Solo se puede enviar desde el simulador")
+        if config.EMAIL_PROVIDER != "fake":
+            return self.respond(409, "El simulador solo funciona con EMAIL_PROVIDER=fake, "
+                                     "para no enviar correos reales a direcciones de ejemplo")
+        if form.get("channel", [""])[0] in ("on", "off"):
+            with repository.connect() as conn:
+                repository.set_channel(conn, "email", form["channel"][0] == "on")
+            return self.redirect("/enviar")
+        try:
+            if "case" in form:
+                result = run_case(form["case"][0])
+            else:
+                people = [PEOPLE[int(value)] for value in form.get("person", [])]
+                team = form["team"][0]
+                if team not in TEAMS:
+                    raise KeyError(team)
+                result = send_as_team(team, people, form["text"][0])
+        except ValueError as error:  # lo que un módulo recibiría al llamar mal a send()
+            result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)])
+        except KeyError:
+            return self.respond(400, "Datos incompletos o desconocidos")
+        key = uuid.uuid4().hex
+        RESULTS[key] = result
+        self.redirect(f"/resultado?{key}")
+
+    def redirect(self, location: str) -> None:
+        self.send_response(303)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    with repository.connect() as conn:
+        clima.create_schema(conn)
+    logging.info("Simulador en http://localhost:%d/enviar", args.port)
+    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

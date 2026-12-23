@@ -4,16 +4,10 @@ Solo encola. Los envíos los hace el worker, en otro proceso.
 """
 from datetime import date
 
-from central import Recipient, repository
+from central import repository
 
 from . import clima, personas
-
-COMPANY = 1
-ana = Recipient(1, COMPANY, "Ana", {"email": "ana@example.com"})
-pedro = Recipient(2, COMPANY, "Pedro", {"email": "pedro@example.com"})
-luisa = Recipient(3, COMPANY, "Luisa", {"email": "temporal@example.com"})  # el proveedor falla
-mario = Recipient(4, COMPANY, "Mario", {"email": "invalido@example.com"})  # correo rechazado
-sofia = Recipient(5, COMPANY, "Sofía")  # no tiene correo
+from .directorio import ana, luisa, mario, pedro, sofia
 
 
 def main() -> None:
