@@ -13,7 +13,7 @@ from central.models import SendSummary
 
 from . import clima, personas, seguridad
 from .canales import CHANNELS
-from .directorio import ana, carla, diego, luisa, mario, pedro, person, sofia
+from .directorio import COMPANY, ana, carla, diego, luisa, mario, pedro, person, sofia
 
 
 @dataclass
@@ -23,6 +23,7 @@ class Result:
     expected: str
     lines: list[str] = field(default_factory=list)  # lo que respondió la central
     request_ids: list[int] = field(default_factory=list)  # envíos que se siguen en vivo
+    company_id: int = COMPANY
 
     def add(self, label: str, summary: SendSummary) -> None:
         self.request_ids.append(summary.request_id)

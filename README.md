@@ -35,7 +35,7 @@ repetidas o simultáneas, proveedor caído, datos faltantes, una transacción qu
 jerarquía de respaldo, prioridades y un worker que muere. El resultado se actualiza solo. Funciona únicamente con el correo simulado.
 
 **Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el
-recorrido de cada envío. Si el puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
+recorrido de cada envío. Las empresas son ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
 
 El correo es simulado: cada uno queda como HTML en `outbox/`. Para enviar correos reales,
 copia `.env.example` a `.env`, completa los datos de SendGrid y repite `docker compose up -d`.

@@ -6,6 +6,7 @@ borde. Es solo para la demo: no forma parte de la central.
 import argparse
 import logging
 import uuid
+from dataclasses import replace
 from html import escape
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -18,7 +19,7 @@ from central import config, repository, web
 
 from . import clima
 from .casos import CASES, Result, run_case, send_as_team
-from .directorio import COMPANY, PEOPLE
+from .directorio import COMPANIES, PEOPLE
 
 PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="utf-8"))
 NAV = '<nav><a href="/enviar">Simulador</a> <a href="/">Historial</a></nav>'
@@ -53,10 +54,12 @@ def render_simulator(disabled: set[str]) -> str:
         f'{f" <small>{HINTS[person.id]}</small>" if person.id in HINTS else ""}</label>'
         for person in PEOPLE.values()
     )
+    companies = "".join(f'<option value="{key}">{name}</option>' for key, name in COMPANIES.items())
     teams = "".join(
         f"""<form class="card" method="post" action="/enviar">
   <h3>{name}</h3><p>{what}. {ROUTES_TEXT[key]}</p>
   <input type="hidden" name="team" value="{key}">
+  <label>Empresa <select name="company">{companies}</select></label>
   <label>{label} <input name="text" type="{kind}" value="{value}" required maxlength="80"></label>
   <fieldset><legend>Destinatarios</legend>{people}</fieldset>
   <button>Enviar como {name}</button><small>{hint}</small>
@@ -95,7 +98,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     # Si son muchas, se muestra solo la primera llamada y el resto queda en los totales
     many = sum(counts.values()) > SHOWN
     shown = result.request_ids[:1] if many else result.request_ids
-    rows = repository.history(conn, COMPANY, request_ids=shown)[:SHOWN]
+    rows = repository.history(conn, result.company_id, request_ids=shown)[:SHOWN]
     lines = [escape(line) for line in result.lines]
     order = sending_order(conn, result) if many and not active else None
     if order:
@@ -104,6 +107,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     live = "Actualizando cada 2 segundos" if active else "Terminado"
     content = (
         f"<h1>{escape(result.title)}</h1>"
+        f"<p><b>Empresa:</b> {COMPANIES[result.company_id]}</p>"
         f"<p><b>Qué debería pasar:</b> {escape(result.expected)}</p>"
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
         + (f'<p class="count">{total} · <b>{live}</b></p>' if counts else "")
@@ -136,6 +140,7 @@ def sending_order(conn: psycopg.Connection, result: Result) -> str | None:
 
 class Handler(web.Handler):
     nav = NAV
+    companies = COMPANIES
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
@@ -168,11 +173,17 @@ class Handler(web.Handler):
             if "case" in form:
                 result = run_case(form["case"][0])
             else:
-                people = [PEOPLE[int(value)] for value in form.get("person", [])]
+                company = int(form["company"][0])
+                if company not in COMPANIES:
+                    raise KeyError(company)
+                people = [
+                    replace(PEOPLE[int(value)], company_id=company) for value in form.get("person", [])
+                ]
                 team = form["team"][0]
                 if team not in TEAMS:
                     raise KeyError(team)
                 result = send_as_team(team, people, form["text"][0])
+                result.company_id = company
         except ValueError as error:  # lo que un módulo recibiría al llamar mal a send()
             result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)])
         except KeyError:

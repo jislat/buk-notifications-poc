@@ -69,8 +69,16 @@ def render_row(row: Mapping[str, Any], opened: bool = False) -> str:
 
 def render_page(
     rows: list[dict[str, Any]], company_id: int, recipient_id: int | None, status: str | None,
-    nav: str = "",
+    nav: str = "", companies: Mapping[int, str] | None = None,
 ) -> str:
+    if companies:
+        chosen = "".join(
+            f'<option value="{key}"{" selected" if key == company_id else ""}>{escape(name)}</option>'
+            for key, name in companies.items()
+        )
+        company = f'<select name="company">{chosen}</select>'
+    else:
+        company = f'<input name="company" type="number" min="1" required value="{company_id}">'
     options = "".join(
         f'<option value="{key}"{" selected" if key == status else ""}>{name}</option>'
         for key, name in STATUSES.items()
@@ -78,7 +86,7 @@ def render_page(
     return PAGE.substitute(
         style=STYLE,
         nav=nav,
-        company=company_id,
+        company=company,
         recipient="" if recipient_id is None else recipient_id,
         options=options,
         count=f"{len(rows)} envíos" + (" (los más recientes)" if len(rows) == 100 else ""),
@@ -87,7 +95,9 @@ def render_page(
 
 
 class Handler(BaseHTTPRequestHandler):
-    nav = ""  # quien la extienda puede agregar enlaces a otras páginas
+    # La central solo conoce ids. Quien la extienda puede agregar nombres y enlaces
+    nav = ""
+    companies: Mapping[int, str] = {}
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
@@ -99,12 +109,16 @@ class Handler(BaseHTTPRequestHandler):
             recipient_id = int(query["recipient"]) if "recipient" in query else None
         except ValueError:
             return self.respond(400, "Empresa y persona deben ser números")
+        if self.companies and company_id not in self.companies:
+            return self.respond(400, "Empresa desconocida")
         status = query.get("status")
         if status and status not in STATUSES:
             return self.respond(400, "Estado desconocido")
         with repository.connect() as conn:
             rows = repository.history(conn, company_id, recipient_id, status)
-        self.respond(200, render_page(rows, company_id, recipient_id, status, self.nav))
+        self.respond(200, render_page(
+            rows, company_id, recipient_id, status, self.nav, self.companies
+        ))
 
     def respond(self, code: int, body: str) -> None:
         content = body.encode()

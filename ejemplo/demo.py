@@ -7,7 +7,7 @@ from datetime import date
 from central import repository
 
 from . import clima, personas
-from .directorio import ana, luisa, mario, pedro, sofia
+from .directorio import COMPANIES, ana, elena, luisa, mario, pedro, sofia
 
 
 def main() -> None:
@@ -28,6 +28,9 @@ def main() -> None:
             conn, "Clima 2026", "2026-12-31", [ana, pedro], user="jefa@example.com"
         )
     print(f"   Encuesta {survey_id} creada con sus avisos")
+
+    print(f"4. Cumpleaños en otra empresa, {COMPANIES[elena.company_id]}: su historial va aparte")
+    print("  ", personas.celebrate_birthdays([elena], today))
 
     print("\nHistorial: python -m central history 1 1   (Ana)")
     print("           python -m central history 1 3   (Luisa, con reintentos)")

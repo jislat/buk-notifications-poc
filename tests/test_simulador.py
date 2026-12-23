@@ -1,8 +1,10 @@
 """Cada caso del simulador termina como dice la página."""
+from dataclasses import replace
+
 import pytest
 
 from ayuda import rows
-from central import config, repository
+from central import config, repository, web
 from ejemplo import simulador
 from ejemplo.casos import CASES, run_case, send_as_team
 from ejemplo.directorio import ana, pedro
@@ -49,3 +51,12 @@ def test_cada_equipo_envia(conn, work, team, text, count):
     work()
     sent = repository.history(conn, 1, status="sent", request_ids=result.request_ids)
     assert {row["source"] for row in sent} == {team} and len(sent) == count
+
+
+def test_cada_empresa_ve_solo_sus_envios(conn, work):
+    """La misma persona y año en dos empresas son dos avisos distintos."""
+    for company in (1, 2):
+        send_as_team("personas", [replace(ana, company_id=company)], "2026")
+    assert len(repository.history(conn, 1)) == len(repository.history(conn, 2)) == 1
+    page = web.render_page([], 2, None, None, companies=simulador.COMPANIES)
+    assert '<option value="2" selected>Transportes Cóndor</option>' in page
