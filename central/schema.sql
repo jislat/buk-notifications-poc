@@ -1,3 +1,9 @@
+-- Interruptor por canal. Un canal sin fila está encendido
+CREATE TABLE IF NOT EXISTS channels (
+    key     text PRIMARY KEY,
+    enabled boolean NOT NULL
+);
+
 -- Una fila por llamada a send()
 CREATE TABLE IF NOT EXISTS notification_requests (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -2,7 +2,6 @@
 
 En la solución final viven en tablas. Aquí son configuración en código.
 """
-from . import config
 from .channels import CHANNELS
 from .definition import REGISTRY, DefinitionError
 
@@ -19,12 +18,12 @@ def channels_for(category: str) -> tuple[str, ...]:
     return CATEGORY_CHANNELS[category]
 
 
-def block_reason(channel: str) -> str | None:
+def block_reason(channel: str, disabled: set[str]) -> str | None:
     """Motivo para no enviar, revisado justo antes de cada envío.
 
     Aquí irían también las preferencias y los límites diarios (parte 2).
     """
-    if channel in config.DISABLED_CHANNELS:
+    if channel in disabled:
         return "canal apagado"
     return None
 

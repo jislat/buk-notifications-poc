@@ -47,11 +47,15 @@ def test_error_definitivo_no_reintenta(conn, work):
     assert rows(conn, "SELECT status, attempts FROM deliveries") == [("failed", 1)]
 
 
-def test_apagar_canal_detiene_lo_encolado(conn, work, monkeypatch):
+def test_apagar_canal_detiene_lo_encolado_sin_reiniciar(conn, work):
     BirthNotification.send([ANA], YEAR, conn=conn)
-    monkeypatch.setattr(config, "DISABLED_CHANNELS", {"email"})
+    repository.set_channel(conn, "email", False)
     work()
     assert rows(conn, "SELECT status, status_reason FROM deliveries") == [("skipped", "canal apagado")]
+    repository.set_channel(conn, "email", True)
+    BirthNotification.send([PEDRO], YEAR, conn=conn)
+    work()
+    assert rows(conn, "SELECT status FROM deliveries ORDER BY id") == [("skipped",), ("sent",)]
 
 
 def test_worker_que_perdio_el_plazo_no_pisa_al_otro(conn):

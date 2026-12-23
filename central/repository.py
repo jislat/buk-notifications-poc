@@ -167,15 +167,31 @@ def finish(
     return updated
 
 
+# --- Canales -------------------------------------------------------------
+
+def disabled_channels(conn: psycopg.Connection) -> set[str]:
+    return {key for key, in conn.execute("SELECT key FROM channels WHERE NOT enabled").fetchall()}
+
+
+def set_channel(conn: psycopg.Connection, key: str, enabled: bool) -> None:
+    conn.execute(
+        """INSERT INTO channels (key, enabled) VALUES (%s, %s)
+           ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled""",
+        (key, enabled),
+    )
+
+
 # --- Auditoría -----------------------------------------------------------
 
 def history(
     conn: psycopg.Connection, company_id: int,
     recipient_id: int | None = None, status: str | None = None,
+    request_ids: Sequence[int] | None = None,
 ) -> list[dict[str, Any]]:
     """Quién, cuándo, cómo, con qué contenido y qué pasó.
 
     Los últimos 100 envíos de una persona o, sin `recipient_id`, de la empresa.
+    Con `request_ids`, solo los de esas llamadas a send().
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
@@ -194,7 +210,9 @@ def history(
                WHERE n.company_id = %(company)s
                  AND (%(recipient)s::bigint IS NULL OR n.recipient_id = %(recipient)s)
                  AND (%(status)s::text IS NULL OR d.status = %(status)s)
+                 AND (%(requests)s::bigint[] IS NULL OR n.request_id = ANY(%(requests)s))
                ORDER BY n.created_at DESC, d.id
                LIMIT 100""",
-            {"company": company_id, "recipient": recipient_id, "status": status},
+            {"company": company_id, "recipient": recipient_id, "status": status,
+             "requests": None if request_ids is None else list(request_ids)},
         ).fetchall()

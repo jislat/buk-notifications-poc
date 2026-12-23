@@ -22,7 +22,7 @@ def conn():
     with psycopg.connect(config.DATABASE_URL, autocommit=True) as connection:
         repository.create_schema(connection)
         clima.create_schema(connection)
-        connection.execute("TRUNCATE notification_requests, surveys RESTART IDENTITY CASCADE")
+        connection.execute("TRUNCATE channels, notification_requests, surveys RESTART IDENTITY CASCADE")
         yield connection
 
 

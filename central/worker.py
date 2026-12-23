@@ -44,10 +44,11 @@ def record(conn: psycopg.Connection, delivery: ClaimedDelivery, result: SendResu
 def run_once(conn: psycopg.Connection, pool: ThreadPoolExecutor) -> int:
     """Procesa un lote y devuelve cuántas filas tomó."""
     claimed = repository.claim(conn, config.WORKER_BATCH)
+    disabled = repository.disabled_channels(conn) if claimed else set()
     futures = {}
     for delivery in claimed:
         # Las reglas se revisan de nuevo: pudieron cambiar desde que se encoló
-        reason = policy.block_reason(delivery.channel)
+        reason = policy.block_reason(delivery.channel, disabled)
         if reason:
             repository.finish(conn, delivery, "skipped", detail=reason)
         elif delivery.attempts > config.MAX_ATTEMPTS:

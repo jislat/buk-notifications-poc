@@ -46,7 +46,7 @@ Otros comandos:
 ```bash
 docker compose run --rm app python -m pytest -q -p no:cacheprovider  # pruebas
 docker compose up -d --scale worker=3                                # más workers
-DISABLED_CHANNELS=email docker compose up -d                         # apagar el correo
+docker compose run --rm app python -m central channel email off      # apagar el correo (on lo enciende)
 docker compose down -v                                               # borrar todo
 ```
 
