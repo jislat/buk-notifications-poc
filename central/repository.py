@@ -9,7 +9,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import config
-from .models import Content
+from .models import Content, Message
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,13 @@ class NewDelivery:
     address: str | None
     content: Content
     priority: int
+
+
+@dataclass(frozen=True)
+class ClaimedDelivery:
+    channel: str
+    attempts: int  # identifica a quien tomó la fila
+    message: Message
 
 
 def connect() -> psycopg.Connection:
@@ -88,3 +95,72 @@ def insert_deliveries(conn: psycopg.Connection, rows: Sequence[NewDelivery]) -> 
             [r.priority for r in rows],
         ),
     )
+
+
+# --- Worker --------------------------------------------------------------
+
+def claim(conn: psycopg.Connection, limit: int) -> list[ClaimedDelivery]:
+    """Toma envíos pendientes o abandonados. SKIP LOCKED reparte entre workers."""
+    with conn.transaction():
+        rows = conn.execute(
+            """UPDATE deliveries SET
+                   status = 'processing',
+                   attempts = attempts + 1,
+                   locked_until = now() + make_interval(secs => %s)
+               WHERE id IN (
+                   SELECT id FROM deliveries
+                   WHERE status IN ('pending', 'processing')
+                     AND ((status = 'pending' AND next_attempt_at <= now())
+                       OR (status = 'processing' AND locked_until < now()))
+                   ORDER BY priority, id
+                   LIMIT %s
+                   FOR UPDATE SKIP LOCKED
+               )
+               RETURNING id, channel, address, payload, attempts, priority""",
+            (config.LEASE_SECONDS, limit),
+        ).fetchall()
+    rows.sort(key=lambda row: (row[5], row[0]))  # RETURNING no garantiza el orden
+    return [
+        ClaimedDelivery(channel, attempts, Message(id_, address, Content(**payload)))
+        for id_, channel, address, payload, attempts, _ in rows
+    ]
+
+
+def finish(
+    conn: psycopg.Connection,
+    delivery: ClaimedDelivery,
+    status: str,
+    *,
+    detail: str | None = None,
+    provider_message_id: str | None = None,
+    retry_in: float = 0,
+) -> bool:
+    """Guarda el resultado y su evento juntos.
+
+    Si `attempts` cambió, el plazo venció y otro worker retomó la fila: no se
+    pisa su estado, pero el resultado queda en el historial.
+    """
+    with conn.transaction():
+        updated = conn.execute(
+            """UPDATE deliveries SET
+                   status = %(status)s::text,
+                   status_reason = CASE WHEN %(status)s::text = 'skipped' THEN %(detail)s::text END,
+                   last_error = CASE WHEN %(status)s::text IN ('pending', 'failed')
+                                     THEN %(detail)s::text ELSE last_error END,
+                   provider_message_id = COALESCE(%(provider)s::text, provider_message_id),
+                   sent_at = CASE WHEN %(status)s::text = 'sent' THEN now() ELSE sent_at END,
+                   next_attempt_at = now() + make_interval(secs => %(retry_in)s),
+                   locked_until = NULL
+               WHERE id = %(id)s AND status = 'processing' AND attempts = %(attempts)s""",
+            {
+                "status": status, "detail": detail, "provider": provider_message_id,
+                "retry_in": retry_in, "id": delivery.message.delivery_id,
+                "attempts": delivery.attempts,
+            },
+        ).rowcount == 1
+        event = "retry_scheduled" if status == "pending" else status
+        conn.execute(
+            "INSERT INTO delivery_events (delivery_id, event, detail) VALUES (%s, %s, %s)",
+            (delivery.message.delivery_id, event if updated else f"late_{event}", detail),
+        )
+    return updated

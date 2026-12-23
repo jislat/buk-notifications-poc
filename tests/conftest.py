@@ -7,10 +7,12 @@ os.environ["DATABASE_URL"] = os.getenv(
 os.environ["OUTBOX_DIR"] = ""
 os.environ["EMAIL_PROVIDER"] = "fake"
 
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
+
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
 
-from central import config, repository  # noqa: E402
+from central import config, repository, worker  # noqa: E402
 from central.definition import REGISTRY  # noqa: E402
 from ejemplo import clima  # noqa: E402
 
@@ -22,6 +24,13 @@ def conn():
         clima.create_schema(connection)
         connection.execute("TRUNCATE notification_requests, surveys RESTART IDENTITY CASCADE")
         yield connection
+
+
+@pytest.fixture
+def work(conn):
+    """Ejecuta un lote del worker."""
+    with ThreadPoolExecutor(4) as pool:
+        yield lambda: worker.run_once(conn, pool)
 
 
 @pytest.fixture(autouse=True)
