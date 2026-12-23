@@ -33,7 +33,8 @@ docker compose run --rm app python -m ejemplo history 1 3 # Luisa, con reintento
 **Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: spam de varios
 equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, datos faltantes, una transacción
 que se revierte, canales apagados, la jerarquía de respaldo, prioridades y un worker que muere. El resultado se
-actualiza solo.
+actualiza solo: un panel muestra cuándo cada aviso está en cola, enviándose y enviado. El proveedor simulado tarda
+1 segundo para que se alcance a ver (`FAKE_LATENCY_SECONDS`).
 
 **Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el recorrido
 de cada envío. Las empresas son ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el

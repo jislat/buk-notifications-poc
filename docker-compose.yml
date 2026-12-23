@@ -7,6 +7,7 @@ x-app: &app
     EMAIL_PROVIDER: ${EMAIL_PROVIDER:-fake}
     EMAIL_FROM: ${EMAIL_FROM:-notificaciones@example.com}
     SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+    FAKE_LATENCY_SECONDS: ${FAKE_LATENCY_SECONDS:-1}  # lo que tarda el proveedor simulado, para verlo enviar
     RETRY_BASE_SECONDS: ${RETRY_BASE_SECONDS:-5}  # corto, para ver los reintentos en la demo
 
 services:

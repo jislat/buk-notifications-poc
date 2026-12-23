@@ -24,6 +24,23 @@ legend { margin-bottom: 4px; padding: 0; font-size: 13px; color: #52616f; }
 .switches { display: flex; flex-wrap: wrap; gap: 10px 28px; }
 .channel { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; }
 .channel button { height: 32px; padding: 0 12px; border-color: #c3ccd6; background: #fff; color: #1f4e8c; }
+.progress { display: grid; gap: 8px; margin: 0 0 14px; padding: 16px; border: 1px solid #b9cfec; border-radius: 8px;
+  background: #eef4fc; color: #1f4e8c; }
+.progress strong { font-size: 22px; }
+.progress progress { width: 100%; height: 10px; accent-color: currentColor; }
+.route { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.route i { position: relative; flex: 1; height: 28px; border-bottom: 2px dashed currentColor; font-style: normal; }
+.route b { position: absolute; bottom: 0; left: 0; font-size: 24px; line-height: 1.2; }
+.progress.sending .route b { animation: fly 1.1s infinite ease-in-out; }
+.progress.retry, .progress.queued { border-color: #ecd9a6; background: #fff8e6; color: #7a4d00; }
+.progress.done { border-color: #a9dcbc; background: #e6f7ec; color: #14612f; }
+.progress.done .route b { left: calc(100% - 24px); }
+.progress.done strong { animation: pop 0.4s ease-out; }
+.progress.none { border-color: #dde3ea; background: #fff; color: #3b4a59; }
+.progress.none .route { display: none; }
+@keyframes fly { from { left: 0; } to { left: calc(100% - 24px); } }
+@keyframes pop { from { transform: scale(0.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .progress *, .status::before { animation: none !important; } }
 .lines { margin: 0 0 14px; padding-left: 20px; }
 </style>
 </head>

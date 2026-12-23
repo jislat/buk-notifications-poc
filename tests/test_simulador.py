@@ -34,7 +34,7 @@ def test_caso_termina_como_promete(conn, work, monkeypatch, key):
     assert dict(rows(conn, """SELECT status, count(*) FROM deliveries d JOIN notifications n
                              ON n.id = d.notification_id GROUP BY 1""")) == EXPECTED[key]
     page = simulador.render_result(conn, result)
-    assert "Actualizando" not in page
+    assert "<script" not in page  # ya no se actualiza
     assert result.expected in page
 
 
@@ -43,7 +43,7 @@ def test_el_aviso_critico_sale_en_el_primer_lote(conn, work):
     work()
     assert rows(conn, "SELECT status FROM deliveries WHERE priority = 1") == [("sent",)]
     assert rows(conn, "SELECT count(*) FROM deliveries WHERE status = 'pending'") == [(201,)]
-    assert "Actualizando" in simulador.render_result(conn, result)
+    assert "<script" in simulador.render_result(conn, result)
 
 
 @pytest.mark.parametrize("team, text, count", [
@@ -76,13 +76,28 @@ def test_de_dos_llamadas_a_la_vez_sale_un_solo_correo_real(conn, work, monkeypat
     monkeypatch.setattr(config, "EMAIL_PROVIDER", "sendgrid")
     monkeypatch.setattr(EmailChannel, "_sendgrid", sendgrid)
     result = send_real(key, "yo@correo.cl")
-    send_as_team("personas", [ana], "2026")  # @example.com nunca sale de verdad
+    simulated = send_as_team("personas", [ana], "2026")  # @example.com nunca sale de verdad
     while work():
         pass
     assert sent == ["yo@correo.cl"]
-    assert "Terminado" in simulador.render_result(conn, result)
+    assert "✓ Enviado por SendGrid" in simulador.render_result(conn, result)
+    assert "✓ Enviado (simulado)" in simulador.render_result(conn, simulated)
 
 
 def test_rechaza_un_correo_mal_escrito():
     with pytest.raises(ValueError, match="no es válido"):
         send_real("uno", "sin-arroba")
+
+
+def test_el_panel_muestra_cada_etapa(conn, work):
+    def phase():
+        return simulador.render_result(conn, result).split('data-phase="')[1].split('"')[0]
+
+    result = send_as_team("seguridad", [ana], "Lima")
+    assert phase() == "queued"
+    [delivery] = repository.claim(conn, 1)
+    assert phase() == "sending"
+    repository.finish(conn, delivery, "pending", detail="HTTP 503")
+    assert phase() == "retry"
+    work()
+    assert phase() == "done"

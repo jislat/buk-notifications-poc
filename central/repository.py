@@ -287,7 +287,7 @@ def history(
         return cursor.execute(
             """SELECT n.recipient_id, n.type_key, n.event_key, n.created_at, r.source, r.triggered_by,
                       d.id AS delivery_id, d.channel, d.address, d.status, d.status_reason,
-                      d.last_error, d.attempts, d.sent_at, d.payload,
+                      d.last_error, d.attempts, d.sent_at, d.payload, d.provider_message_id,
                       (SELECT json_agg(json_build_object(
                                   'event', e.event, 'detail', e.detail,
                                   'at', to_char(e.occurred_at AT TIME ZONE 'UTC',

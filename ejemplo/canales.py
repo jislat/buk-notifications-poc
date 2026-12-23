@@ -3,6 +3,7 @@
 Muestran cómo se agrega un canal desde fuera de la central, sin cambiar ninguna
 definición. Ninguno envía de verdad: dejan el texto en `outbox/`.
 """
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,6 +19,7 @@ class SimulatedChannel:
         self.write = write  # cada canal muestra el mismo contenido a su manera
 
     def send(self, message: Message) -> SendResult:
+        time.sleep(config.FAKE_LATENCY_SECONDS)
         if config.OUTBOX_DIR:
             outbox = Path(config.OUTBOX_DIR)
             outbox.mkdir(exist_ok=True)

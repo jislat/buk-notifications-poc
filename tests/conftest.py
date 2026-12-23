@@ -6,6 +6,7 @@ os.environ["DATABASE_URL"] = os.getenv(
 )
 os.environ["OUTBOX_DIR"] = ""
 os.environ["EMAIL_PROVIDER"] = "fake"
+os.environ["FAKE_LATENCY_SECONDS"] = "0"
 
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 

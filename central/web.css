@@ -22,7 +22,11 @@ small { display: block; overflow-wrap: anywhere; }
 .failed, .bounced { background: #fbe0de; color: #942018; }
 .skipped { background: #e9e0f7; color: #56308a; }
 .no_address { background: #ffdcc2; color: #853800; }
-.pending, .processing { background: #fdeecb; color: #7a4d00; }
+.pending { background: #fdeecb; color: #7a4d00; }
+.processing { background: #dbe9fb; color: #1f4e8c; }
+.processing::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
+  border-radius: 50%; background: currentColor; animation: pulse 0.8s infinite alternate; }
+@keyframes pulse { to { opacity: 0.2; } }
 .detail { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 24px; padding: 4px 16px 16px;
   border-top: 1px solid #eef1f5; }
 h3 { margin: 12px 0 4px; font-size: 13px; color: #52616f; }

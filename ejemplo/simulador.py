@@ -4,6 +4,8 @@ Agrega al historial una página para enviar como cada equipo y provocar casos
 borde. Es solo para la demo: no forma parte de la central.
 """
 import argparse
+import base64
+import hashlib
 import logging
 import uuid
 from dataclasses import replace
@@ -16,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 import psycopg
 
 from central import config, repository, web
+from central.channels.email import TEST_DOMAIN
 
 from . import clima
 from .casos import CASES, REAL_CASES, Result, run_case, send_as_team, send_real
@@ -23,6 +26,13 @@ from .directorio import COMPANIES, LIMITS, PEOPLE
 
 PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="utf-8"))
 NAV = '<nav><a href="/enviar">Simulador</a> <a href="/">Historial</a></nav>'
+# Sin JavaScript, la página se recarga sola
+SCRIPT = (Path(__file__).parent / "simulador.js").read_text(encoding="utf-8")
+SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
+LIVE = (
+    '<noscript><meta http-equiv="refresh" content="2"></noscript>'
+    f'<script type="module">{SCRIPT}</script>'
+)
 SHOWN = 8  # envíos que se muestran abiertos en el resultado
 
 TEAMS = {
@@ -106,32 +116,61 @@ def render_simulator(disabled: set[str]) -> str:
 
 
 def render_result(conn: psycopg.Connection, result: Result) -> str:
-    counts: dict[str, int] = dict(conn.execute(
-        """SELECT d.status, count(*) FROM deliveries d JOIN notifications n ON n.id = d.notification_id
+    states = conn.execute(
+        """SELECT d.status, count(*), count(*) FILTER (WHERE d.attempts > 0)
+           FROM deliveries d JOIN notifications n ON n.id = d.notification_id
            WHERE n.request_id = ANY(%s) GROUP BY d.status""", (result.request_ids,)
-    ).fetchall())
+    ).fetchall()
+    counts: dict[str, int] = {status: count for status, count, _ in states}
+    retrying = any(status == "pending" and tried for status, _, tried in states)
     active = counts.get("pending", 0) + counts.get("processing", 0)
     # Si son muchas, se muestra solo la primera llamada y el resto queda en los totales
     many = sum(counts.values()) > SHOWN
     shown = result.request_ids[:1] if many else result.request_ids
     rows = repository.history(conn, result.company_id, request_ids=shown)[:SHOWN]
+    real = config.EMAIL_PROVIDER == "sendgrid" and any(
+        row["channel"] == "email" and not (row["address"] or TEST_DOMAIN).endswith(TEST_DOMAIN) for row in rows
+    )
     lines = [escape(line) for line in result.lines]
     order = sending_order(conn, result) if many and not active else None
     if order:
         lines.append(order)
-    total = " · ".join(f"{web.STATUSES[key]}: {count}" for key, count in sorted(counts.items()))
-    live = "Actualizando cada 2 segundos" if active else "Terminado"
     content = (
         f"<h1>{escape(result.title)}</h1>"
         f"<p><b>Empresa:</b> {COMPANIES[result.company_id]}</p>"
         f"<p><b>Qué debería pasar:</b> {escape(result.expected)}</p>"
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
-        + (f'<p class="count">{total} · <b>{live}</b></p>' if counts else "")
+        + (render_progress(counts, retrying, real) if counts else "")
         + "\n".join(web.render_row(row, opened=True) for row in rows)
         + '<p><a href="/enviar">Volver al simulador</a></p>'
     )
-    refresh = '<meta http-equiv="refresh" content="2">' if active else ""
-    return PAGE.substitute(style=web.STYLE, nav=NAV, title="Resultado", refresh=refresh, content=content)
+    live = LIVE if active else ""
+    return PAGE.substitute(style=web.STYLE, nav=NAV, title="Resultado", refresh=live, content=content)
+
+
+def render_progress(counts: dict[str, int], retrying: bool, real: bool) -> str:
+    """Panel que muestra el envío mientras ocurre. `data-phase` guía a simulador.js."""
+    waiting = counts.get("pending", 0) + counts.get("processing", 0)
+    total = sum(count for status, count in counts.items() if status not in ("standby", "unused"))
+    done = total - waiting
+    provider, how = ("SendGrid", " por SendGrid") if real else ("Proveedor simulado", " (simulado)")
+    if counts.get("processing"):
+        phase, label = "sending", f"Enviando{how}…"
+    elif retrying:
+        phase, label = "retry", "El proveedor falló. Esperando para reintentar…"
+    elif waiting:
+        phase, label = "queued", "En cola, por salir…"
+    elif counts.get("sent"):
+        phase, label = "done", f"✓ Enviado{how}"
+    else:
+        phase, label = "none", "Terminado, sin envíos"
+    detail = " · ".join(f"{web.STATUSES[key]}: {count}" for key, count in sorted(counts.items()))
+    return f"""<section class="progress {phase}" data-phase="{phase}" role="status">
+  <div class="route"><span>Central</span><i><b>✉</b></i><span>{provider}</span></div>
+  <strong>{label}</strong>
+  <progress value="{done}" max="{total}"></progress>
+  <p>{done} de {total} listos · {detail}</p>
+</section>"""
 
 
 def sending_order(conn: psycopg.Connection, result: Result) -> str | None:
@@ -157,6 +196,7 @@ def sending_order(conn: psycopg.Connection, result: Result) -> str | None:
 class Handler(web.Handler):
     nav = NAV
     companies = COMPANIES
+    csp = f"default-src 'none'; style-src 'unsafe-inline'; connect-src 'self'; script-src '{SCRIPT_HASH}'"
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)

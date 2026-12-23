@@ -44,6 +44,7 @@ def render_row(row: Mapping[str, Any], opened: bool = False) -> str:
     text = {key: escape(str(value)) for key, value in row.items() if value is not None}
     created = row["created_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
     reason = " · ".join(text[key] for key in ("status_reason", "last_error") if key in text)
+    receipt = f"<p>Id del proveedor: {text['provider_message_id']}</p>" if "provider_message_id" in text else ""
     events = "".join(
         f"<li><time>{escape(event['at'])}</time> "
         f"<b>{escape(EVENTS.get(event['event'], event['event']))}</b> "
@@ -62,7 +63,7 @@ def render_row(row: Mapping[str, Any], opened: bool = False) -> str:
     <section><h3>Origen</h3><p>{text.get('source', '-')}, por {text.get('triggered_by', '-')}</p>
       <h3>Evento</h3><p>{text['event_key']}</p></section>
     <section><h3>Recorrido</h3><ol>{events}</ol>
-      <p>Intentos: {row['attempts']}{f' · {reason}' if reason else ''}</p></section>
+      <p>Intentos: {row['attempts']}{f' · {reason}' if reason else ''}</p>{receipt}</section>
   </div>
 </details>"""
 
@@ -98,6 +99,7 @@ class Handler(BaseHTTPRequestHandler):
     # La central solo conoce ids. Quien la extienda puede agregar nombres y enlaces
     nav = ""
     companies: Mapping[int, str] = {}
+    csp = "default-src 'none'; style-src 'unsafe-inline'"
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
@@ -125,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+        self.send_header("Content-Security-Policy", self.csp)
         self.end_headers()
         self.wfile.write(content)
 
