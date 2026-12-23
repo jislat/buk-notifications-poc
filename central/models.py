@@ -33,6 +33,7 @@ class SendResult:
     provider_message_id: str | None = None
     error: str | None = None
     retryable: bool = False
+    channel_down: bool = False  # clave vencida o cuenta bloqueada: afecta a todos los envíos, no a este
 
 
 @dataclass(frozen=True)

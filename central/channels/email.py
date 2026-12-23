@@ -60,9 +60,12 @@ class EmailChannel:
                 return SendResult(ok=True, provider_message_id=response.headers.get("X-Message-Id"))
         except urllib.error.HTTPError as error:
             detail = error.read().decode(errors="replace")[:300]
-            # 429 y 5xx son temporales; un correo inválido o una clave mala no se arreglan solos
-            retryable = error.code == 429 or error.code >= 500
-            return SendResult(ok=False, error=f"HTTP {error.code}: {detail}", retryable=retryable)
+            return SendResult(
+                ok=False,
+                error=f"HTTP {error.code}: {detail}",
+                retryable=error.code == 429 or error.code >= 500,  # un correo inválido no se arregla solo
+                channel_down=error.code in (401, 403),  # clave o remitente rechazados
+            )
         except OSError as error:  # incluye timeouts y fallas de red
             return SendResult(ok=False, error=str(error), retryable=True)
 

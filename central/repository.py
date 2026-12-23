@@ -132,6 +132,7 @@ def claim(conn: psycopg.Connection, limit: int) -> list[ClaimedDelivery]:
                    WHERE status IN ('pending', 'processing')
                      AND ((status = 'pending' AND next_attempt_at <= now())
                        OR (status = 'processing' AND locked_until < now()))
+                     AND channel NOT IN (SELECT key FROM channels WHERE paused_until > now())
                    ORDER BY priority, id
                    LIMIT %s
                    FOR UPDATE SKIP LOCKED
@@ -226,6 +227,29 @@ def finish(
     return updated
 
 
+def hold(conn: psycopg.Connection, delivery: ClaimedDelivery, reason: str | None) -> bool:
+    """Devuelve el envío a la cola sin gastar el intento. Falso si tiene un respaldo que usar.
+
+    Restar 1 a `attempts` es seguro: la próxima toma vuelve a sumar, así que nadie
+    que haya perdido el plazo antes puede coincidir con ese número.
+    """
+    with conn.transaction():
+        held = conn.execute(
+            """UPDATE deliveries d SET status = 'pending', attempts = attempts - 1, last_error = %s,
+                      next_attempt_at = now(), locked_until = NULL
+               WHERE id = %s AND status = 'processing' AND attempts = %s
+                 AND NOT EXISTS (SELECT FROM deliveries s
+                                 WHERE s.notification_id = d.notification_id AND s.status = 'standby')""",
+            (reason, delivery.message.delivery_id, delivery.attempts),
+        ).rowcount == 1
+        if held:
+            conn.execute(
+                "INSERT INTO delivery_events (delivery_id, event, detail) VALUES (%s, 'held', %s)",
+                (delivery.message.delivery_id, reason),
+            )
+    return held
+
+
 def activate_fallback(
     conn: psycopg.Connection, delivery: ClaimedDelivery, reason: str | None
 ) -> None:
@@ -273,9 +297,27 @@ def disabled_channels(conn: psycopg.Connection) -> set[str]:
 def set_channel(conn: psycopg.Connection, key: str, enabled: bool) -> None:
     conn.execute(
         """INSERT INTO channels (key, enabled) VALUES (%s, %s)
-           ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled""",
+           ON CONFLICT (key) DO UPDATE
+           SET enabled = EXCLUDED.enabled, paused_until = NULL, pause_reason = NULL""",
         (key, enabled),
     )
+
+
+def pause_channel(conn: psycopg.Connection, key: str, seconds: float, reason: str | None) -> None:
+    """Nadie toma envíos del canal por un rato. A diferencia de apagarlo, no omite nada."""
+    conn.execute(
+        """INSERT INTO channels (key, enabled, paused_until, pause_reason)
+           VALUES (%s, true, now() + make_interval(secs => %s), %s)
+           ON CONFLICT (key) DO UPDATE
+           SET paused_until = EXCLUDED.paused_until, pause_reason = EXCLUDED.pause_reason""",
+        (key, seconds, reason),
+    )
+
+
+def paused_channels(conn: psycopg.Connection) -> dict[str, str]:
+    return dict(conn.execute(
+        "SELECT key, COALESCE(pause_reason, '') FROM channels WHERE paused_until > now()"
+    ).fetchall())
 
 
 # --- Empresas ------------------------------------------------------------

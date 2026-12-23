@@ -1,7 +1,9 @@
 -- Interruptor por canal. Un canal sin fila está encendido
 CREATE TABLE IF NOT EXISTS channels (
     key     text PRIMARY KEY,
-    enabled boolean NOT NULL
+    enabled boolean NOT NULL,
+    paused_until timestamptz,  -- el proveedor rechaza la clave: los envíos esperan
+    pause_reason text
 );
 
 -- Reglas por empresa. Sin fila, no hay límite
@@ -62,6 +64,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
     UNIQUE (notification_id, channel)
 );
 -- Bases creadas con versiones anteriores
+ALTER TABLE channels
+    ADD COLUMN IF NOT EXISTS paused_until timestamptz,
+    ADD COLUMN IF NOT EXISTS pause_reason text;
 ALTER TABLE notifications
     ADD COLUMN IF NOT EXISTS limited boolean NOT NULL DEFAULT true,
     ADD COLUMN IF NOT EXISTS counted_at timestamptz;

@@ -32,6 +32,11 @@ def deliver(delivery: ClaimedDelivery) -> SendResult:
 def record(conn: psycopg.Connection, delivery: ClaimedDelivery, result: SendResult) -> None:
     if result.ok:
         repository.finish(conn, delivery, "sent", provider_message_id=result.provider_message_id)
+    elif result.channel_down:
+        log.error("Canal %s en pausa, revisar la clave: %s", delivery.channel, result.error)
+        repository.pause_channel(conn, delivery.channel, config.PAUSE_SECONDS, result.error)
+        if not repository.hold(conn, delivery, result.error):
+            repository.finish(conn, delivery, "failed", detail=result.error)  # sale por su respaldo
     elif result.retryable and delivery.attempts < config.MAX_ATTEMPTS:
         repository.finish(
             conn, delivery, "pending", detail=result.error,

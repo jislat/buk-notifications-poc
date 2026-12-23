@@ -18,6 +18,7 @@ MAX_RECIPIENTS = 1000
 MAX_ATTEMPTS = 5
 RETRY_BASE_SECONDS = float(os.getenv("RETRY_BASE_SECONDS", "30"))
 RETRY_MAX_SECONDS = 3600.0
+PAUSE_SECONDS = 60  # cada cuánto se prueba de nuevo un canal con la clave rechazada
 
 # El plazo debe superar con holgura lo que tarda un lote completo:
 # 100 envíos / 20 hilos * 10 s de timeout = 50 s en el peor caso.

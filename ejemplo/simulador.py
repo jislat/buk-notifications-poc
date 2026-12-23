@@ -8,6 +8,7 @@ import base64
 import hashlib
 import logging
 import uuid
+from collections.abc import Mapping
 from html import escape
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -58,7 +59,7 @@ ROUTES_TEXT = {
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
 
 
-def render_simulator(disabled: set[str], company: int = COMPANY) -> str:
+def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int = COMPANY) -> str:
     members = [person for person in PEOPLE.values() if person.company_id == company]
     people = "".join(
         f'<label class="check"><input type="checkbox" name="person" value="{person.id}"'
@@ -95,7 +96,8 @@ def render_simulator(disabled: set[str], company: int = COMPANY) -> str:
     switches = "".join(
         f"""<form class="channel" method="post" action="/enviar">
   <input type="hidden" name="channel" value="{key}"><input type="hidden" name="company" value="{company}">
-  <span class="status {'failed' if key in disabled else 'sent'}">{name} {'apagado' if key in disabled else 'encendido'}</span>
+  <span class="status {'failed' if key in disabled else 'pending' if key in paused else 'sent'}">{name} {
+      'apagado' if key in disabled else 'en pausa' if key in paused else 'encendido'}</span>
   <button name="state" value="{'on' if key in disabled else 'off'}">{'Encender' if key in disabled else 'Apagar'}</button>
 </form>"""
         for key, name in CHANNEL_NAMES.items()
@@ -130,6 +132,10 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     ).fetchall()
     counts: dict[str, int] = {status: count for status, count, _ in states}
     retrying = any(status == "pending" and tried for status, _, tried in states)
+    waiting_on = {key for key, in conn.execute(
+        """SELECT d.channel FROM deliveries d JOIN notifications n ON n.id = d.notification_id
+           WHERE d.status = 'pending' AND n.request_id = ANY(%s)""", (result.request_ids,)).fetchall()}
+    paused = next((why for key, why in repository.paused_channels(conn).items() if key in waiting_on), None)
     active = counts.get("pending", 0) + counts.get("processing", 0)
     # Si son muchas, se muestra solo la primera llamada y el resto queda en los totales
     many = sum(counts.values()) > SHOWN
@@ -147,7 +153,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         f"<p><b>Empresa:</b> {COMPANIES[result.company_id]}</p>"
         f"<p><b>Qué debería pasar:</b> {escape(result.expected)}</p>"
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
-        + (render_progress(counts, retrying, real) if counts else "")
+        + (render_progress(counts, retrying, real, paused) if counts else "")
         + "\n".join(web.render_row(row, opened=True) for row in rows)
         + f'<p><a href="{result.back}">Volver al simulador</a></p>'
     )
@@ -155,7 +161,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     return PAGE.substitute(style=web.STYLE, nav=NAV, title="Resultado", refresh=live, content=content)
 
 
-def render_progress(counts: dict[str, int], retrying: bool, real: bool) -> str:
+def render_progress(counts: dict[str, int], retrying: bool, real: bool, paused: str | None) -> str:
     """Panel que muestra el envío mientras ocurre. `data-phase` guía a simulador.js."""
     waiting = counts.get("pending", 0) + counts.get("processing", 0)
     total = sum(count for status, count in counts.items() if status not in ("standby", "unused"))
@@ -163,6 +169,8 @@ def render_progress(counts: dict[str, int], retrying: bool, real: bool) -> str:
     provider, how = ("SendGrid", " por SendGrid") if real else ("Proveedor simulado", " (simulado)")
     if counts.get("processing"):
         phase, label = "sending", f"Enviando{how}…"
+    elif paused is not None:
+        phase, label = "paused", "Canal en pausa: el proveedor rechazó la clave"
     elif retrying:
         phase, label = "retry", "El proveedor falló. Esperando para reintentar…"
     elif waiting:
@@ -172,6 +180,8 @@ def render_progress(counts: dict[str, int], retrying: bool, real: bool) -> str:
     else:
         phase, label = "none", "Terminado, sin envíos"
     detail = " · ".join(f"{web.STATUSES[key]}: {count}" for key, count in sorted(counts.items()))
+    if phase == "paused":
+        detail += f" · {escape(paused or '')}. Nada se pierde: sale solo cuando el canal vuelva."
     return f"""<section class="progress {phase}" data-phase="{phase}" role="status">
   <div class="route"><span>Central</span><i><b>✉</b></i><span>{provider}</span></div>
   <strong>{label}</strong>
@@ -212,7 +222,8 @@ class Handler(web.Handler):
             if company not in map(str, COMPANIES):
                 return self.respond(400, "Empresa desconocida")
             with repository.connect() as conn:
-                return self.respond(200, render_simulator(repository.disabled_channels(conn), int(company)))
+                return self.respond(200, render_simulator(
+                    repository.disabled_channels(conn), repository.paused_channels(conn), int(company)))
         if url.path == "/resultado":
             result = RESULTS.get(url.query)
             if not result:

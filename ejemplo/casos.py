@@ -169,6 +169,13 @@ def fallback_without_address(conn: psycopg.Connection, result: Result) -> None:
     result.add("send()", seguridad.alert_new_login([diego], "Asunción", login_id(), conn))
 
 
+def expired_key(conn: psycopg.Connection, result: Result) -> None:
+    """Deja el correo como si SendGrid hubiera rechazado la clave. Al vencer la pausa, ya funciona."""
+    repository.pause_channel(conn, "email", 8, "HTTP 401 simulado: clave vencida")
+    result.add("send()", personas.BirthNotification.send(
+        [person(new_id(), "Valentina", email="valentina@example.com")], {"year": 2026}, source="personas", conn=conn))
+
+
 def urgent_first(conn: psycopg.Connection, result: Result) -> None:
     first = new_id()  # personas nuevas en cada prueba
     crowd = [person(first + i, f"Persona {i}", email=f"p{i}@example.com") for i in range(300)]
@@ -253,6 +260,9 @@ CASES: dict[str, Case] = {
         simultaneous_calls),
     "proveedor": Case("Proveedor caído",
         "Reintenta con espera creciente y, al quinto intento, queda fallido con su causa.", provider_down),
+    "clave": Case("La clave del proveedor venció",
+        "El canal queda en pausa y el aviso espera sin gastar intentos. A los 8 segundos se arregla y sale solo.",
+        expired_key),
     "invalido": Case("Correo inválido",
         "El de Mario falla sin reintentos. El de Ana sale igual.", bad_address),
     "sin-correo": Case("Persona sin correo",

@@ -12,6 +12,7 @@ from ejemplo.casos import CASES, REAL_CASES, run_case, send_as_team, send_real
 from ejemplo.directorio import ana, pedro
 
 EXPECTED = {
+    "clave": {"sent": 1},
     "spam": {"sent": 6}, "antispam": {"sent": 4, "skipped": 2},
     "repetida": {"sent": 2, "unused": 2}, "simultaneas": {"sent": 2, "unused": 2}, "proveedor": {"failed": 1},
     "invalido": {"failed": 1, "sent": 1, "unused": 2},
@@ -29,6 +30,7 @@ def test_caso_termina_como_promete(conn, work, monkeypatch, key):
     repository.set_channel(conn, "email", False)  # como queda tras el caso "canal"
     result = run_case(key)
     conn.execute("UPDATE deliveries SET locked_until = now() - interval '1 second'")  # vence el plazo
+    conn.execute("UPDATE channels SET paused_until = now()")  # termina la pausa
     while work():
         pass
     assert dict(rows(conn, """SELECT status, count(*) FROM deliveries d JOIN notifications n
@@ -104,6 +106,6 @@ def test_el_panel_muestra_cada_etapa(conn, work):
 
 
 def test_solo_muestra_las_personas_de_la_empresa():
-    page = simulador.render_simulator(set(), company=2)
+    page = simulador.render_simulator(set(), {}, company=2)
     assert "Elena" in page and "Tomás" in page
     assert "Ana" not in page.split("<h2>Correo real</h2>")[0]

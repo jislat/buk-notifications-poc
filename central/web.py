@@ -35,6 +35,7 @@ EVENTS = {
     **STATUSES,
     "queued": "En cola",
     "activated": "Se activa como respaldo",
+    "held": "Canal en pausa, vuelve a la cola",
     "retry_scheduled": "Error temporal, se reintentará",
 }
 

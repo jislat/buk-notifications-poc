@@ -23,7 +23,8 @@ BirthNotification.send(recipients=[ana, pedro], data={"year": 2026})
 Requiere Docker. En un Mac con Homebrew, `./verificar.sh` lo instala si falta, levanta todo y lo prueba.
 
 ```bash
-docker compose up --build -d                              # base de datos, worker y web
+docker compose --profile tools build                      # construye las imágenes
+docker compose up -d                                      # base de datos, worker y web
 docker compose run --rm app python -m ejemplo.demo        # encola ejemplos
 docker compose logs -f worker                             # ver el procesamiento
 docker compose run --rm app python -m ejemplo history 1 1 # auditoría de Ana
@@ -31,7 +32,7 @@ docker compose run --rm app python -m ejemplo history 1 3 # Luisa, con reintento
 ```
 
 **Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: spam de varios
-equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, datos faltantes, una transacción
+equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, clave vencida, datos faltantes, una transacción
 que se revierte, canales apagados, la jerarquía de respaldo, prioridades y un worker que muere. El resultado se
 actualiza solo: un panel muestra cuándo cada aviso está en cola, enviándose y enviado. El proveedor simulado tarda
 1 segundo para que se alcance a ver (`FAKE_LATENCY_SECONDS`).
@@ -75,7 +76,7 @@ docker compose down -v                                               # borrar to
 | SendGrid | API v3 | Envío real de correos, opcional | `central/channels/email.py` |
 
 En el equipo solo hace falta Docker con Compose v2. Para cambiar una versión, edita su archivo y repite
-`docker compose up --build -d`.
+`docker compose --profile tools build && docker compose up -d`.
 
 ## Capas
 
@@ -144,6 +145,8 @@ Después, `docker compose restart worker web`.
 - **Junto con el negocio:** con `conn`, el aviso se confirma o se revierte con la entidad (`ejemplo/clima.py`).
 - **Varios workers:** no toman el mismo envío a la vez. Si uno muere, otro lo retoma a los 5 minutos.
 - **Límite diario exacto:** se cuenta de a un worker por persona, así que no se excede aunque varios envíen a la vez.
+- **Clave vencida:** si SendGrid responde 401 o 403, el canal queda en pausa y se prueba cada minuto. Los avisos esperan
+  sin gastar intentos; los que tienen respaldo salen por él.
 - **Muchas llamadas a la vez:** sin `conn`, `send()` usa un pool de 10 conexiones por proceso (`POOL_SIZE`). Si están
   ocupadas, espera hasta 10 segundos en vez de abrir otra. Con `conn`, usa la del módulo.
 - **Límite conocido:** si un worker muere después de que SendGrid acepta el correo y antes de anotarlo, se puede enviar dos veces.
