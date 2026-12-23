@@ -1,5 +1,6 @@
 """Parte 1.2: send() valida, deduplica y encola."""
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 import pytest
@@ -75,3 +76,13 @@ def test_llamadas_simultaneas_en_orden_inverso_no_se_bloquean(conn):
     [t.join() for t in threads]
     assert errors == []
     assert rows(conn, "SELECT count(*) FROM deliveries") == [(3000,)]
+
+
+def test_muchas_llamadas_a_la_vez_reutilizan_pocas_conexiones(conn):
+    """Sin pool, 200 llamadas simultáneas superan las 100 conexiones de PostgreSQL."""
+    people = [Recipient(number, 1, "P", {"email": "p@example.com"}) for number in range(400)]
+    with ThreadPoolExecutor(200) as threads:
+        created = [s.created for s in threads.map(lambda p: BirthNotification.send([p], YEAR), people)]
+    assert created == [1] * 400
+    [(used,)] = rows(conn, "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'central'")
+    assert 0 < used <= config.POOL_SIZE

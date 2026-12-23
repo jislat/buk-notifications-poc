@@ -70,6 +70,7 @@ docker compose down -v                                               # borrar to
 | Python | 3.14.11 | Lenguaje; la web usa su biblioteca estándar, sin framework | `Dockerfile` |
 | PostgreSQL | 17.12 | Datos y cola de la PoC | `docker-compose.yml` |
 | psycopg | 3.3.10 | Conexión a PostgreSQL, con SQL directo | `requirements.txt` |
+| psycopg-pool | 3.3.4 | Reutilizar conexiones | `requirements.txt` |
 | pytest | 9.2.0 | Pruebas | `requirements.txt` |
 | SendGrid | API v3 | Envío real de correos, opcional | `central/channels/email.py` |
 
@@ -143,6 +144,8 @@ Después, `docker compose restart worker web`.
 - **Junto con el negocio:** con `conn`, el aviso se confirma o se revierte con la entidad (`ejemplo/clima.py`).
 - **Varios workers:** no toman el mismo envío a la vez. Si uno muere, otro lo retoma a los 5 minutos.
 - **Límite diario exacto:** se cuenta de a un worker por persona, así que no se excede aunque varios envíen a la vez.
+- **Muchas llamadas a la vez:** sin `conn`, `send()` usa un pool de 10 conexiones por proceso (`POOL_SIZE`). Si están
+  ocupadas, espera hasta 10 segundos en vez de abrir otra. Con `conn`, usa la del módulo.
 - **Límite conocido:** si un worker muere después de que SendGrid acepta el correo y antes de anotarlo, se puede enviar dos veces.
 
 ## Diferencia con la solución final

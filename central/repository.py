@@ -1,6 +1,8 @@
 """Todo el SQL de la central. No contiene reglas de negocio."""
+import atexit
 import json
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -8,6 +10,7 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
 
 from . import config
 from .models import Content, Message
@@ -29,8 +32,23 @@ class ClaimedDelivery:
     message: Message
 
 
-def connect() -> psycopg.Connection:
-    return psycopg.connect(config.DATABASE_URL)
+# Se abre en el primer uso, para que cada proceso del servidor tenga el suyo
+_pool = ConnectionPool(
+    config.DATABASE_URL,
+    min_size=1,
+    max_size=config.POOL_SIZE,
+    timeout=config.POOL_TIMEOUT_SECONDS,
+    check=ConnectionPool.check_connection,  # descarta las que cortó un reinicio de la base
+    kwargs={"application_name": "central"},
+    open=False,
+)
+atexit.register(_pool.close)
+
+
+def connect() -> AbstractContextManager[psycopg.Connection]:
+    """Presta una conexión del pool. Al salir del `with` confirma, o revierte si hubo un error."""
+    _pool.open()
+    return _pool.connection()
 
 
 def create_schema(conn: psycopg.Connection) -> None:

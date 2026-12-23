@@ -3,6 +3,11 @@ import os
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/central")
 
+# Conexiones por proceso para send() sin `conn`, el historial y la consola.
+# La suma de todos los procesos no debe superar max_connections de PostgreSQL.
+POOL_SIZE = int(os.getenv("POOL_SIZE", "10"))
+POOL_TIMEOUT_SECONDS = 10.0  # cuánto espera una llamada si están todas ocupadas
+
 EMAIL_PROVIDER = os.getenv("EMAIL_PROVIDER", "fake")  # fake | sendgrid
 EMAIL_FROM = os.getenv("EMAIL_FROM", "notificaciones@example.com")
 SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY", "")

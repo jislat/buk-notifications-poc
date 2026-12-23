@@ -13,12 +13,10 @@ from .personas import BirthNotification
 
 
 def calls(start: int, count: int, run: int) -> None:
-    """Una conexión por hilo, como haría el pool del monolito."""
-    with repository.connect() as conn:
-        conn.autocommit = True
-        for number in range(start, start + count):
-            person = Recipient(number, run, "Ana", {"email": "ana@example.com"})
-            BirthNotification.send([person], {"year": 2026}, source="carga", conn=conn)
+    """Cada llamada pide una conexión al pool, como un módulo que no entrega la suya."""
+    for number in range(start, start + count):
+        person = Recipient(number, run, "Ana", {"email": "ana@example.com"})
+        BirthNotification.send([person], {"year": 2026}, source="carga")
 
 
 def main() -> None:
