@@ -32,12 +32,14 @@ services:
   worker:
     <<: *app
     command: python -m ejemplo worker
+    restart: on-failure  # si se corta la base, el worker termina y vuelve a empezar
     depends_on:
       migrate: {condition: service_completed_successfully}
 
   web:
     <<: *app
     command: python -m ejemplo.simulador --host 0.0.0.0  # historial y simulador
+    restart: on-failure
     ports: ["127.0.0.1:${WEB_PORT:-8000}:8000"]  # visible solo en este equipo
     depends_on:
       migrate: {condition: service_completed_successfully}
