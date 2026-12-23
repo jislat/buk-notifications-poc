@@ -91,6 +91,12 @@ Después, `docker compose restart worker`.
 - **Varios workers:** no toman el mismo envío a la vez. Si uno muere, otro lo retoma a los 5 minutos.
 - **Límite conocido:** si un worker muere después de que SendGrid acepta el correo y antes de anotarlo, se puede enviar dos veces.
 
+## Diferencia con la solución final
+
+La PoC usa PostgreSQL como cola, para levantarse con un comando y sin cuenta de AWS.
+La solución final usa Amazon SQS: un publicador lee las entregas confirmadas y las pasa a la cola,
+y los workers reciben de ahí. Las definiciones, `send()`, la política y los canales no cambian.
+
 ## Fuera de la PoC
 
 Límites antispam, preferencias, canales de respaldo, webhook de SendGrid e interfaz de historial.
