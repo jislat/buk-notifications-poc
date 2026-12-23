@@ -30,6 +30,10 @@ docker compose run --rm app python -m central history 1 1 # auditoría de Ana
 docker compose run --rm app python -m central history 1 3 # Luisa, con reintentos
 ```
 
+**Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: llamadas
+repetidas o simultáneas, proveedor caído, correo inválido, datos faltantes, una transacción que se revierte, el correo
+apagado, prioridades y un worker que muere. El resultado se actualiza solo. Funciona únicamente con el correo simulado.
+
 **Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el
 recorrido de cada envío. Si el puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
 
@@ -62,7 +66,7 @@ docker compose down -v                                               # borrar to
 | `central/web.py` | Historial en el navegador, de solo lectura |
 | `central/channels/` | Un adaptador por canal |
 | `central/schema.sql` | Modelo de datos |
-| `ejemplo/` | Módulos del monolito que usan la central |
+| `ejemplo/` | Módulos del monolito que usan la central, demo y simulador |
 
 ## Agregar un canal
 

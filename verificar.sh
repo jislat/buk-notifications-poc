@@ -31,5 +31,5 @@ instalar_docker() {
   docker compose logs --no-color --tail 30 worker
   docker compose ps -a
   curl -fsS "http://localhost:${WEB_PORT:-8000}/" | grep -o "[0-9]* envíos"
-  echo "TODO OK. Historial: http://localhost:${WEB_PORT:-8000}"
+  echo "TODO OK. Simulador: http://localhost:${WEB_PORT:-8000}/enviar"
 } 2>&1 | tee verificacion.log
