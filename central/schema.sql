@@ -1,0 +1,60 @@
+-- Una fila por llamada a send()
+CREATE TABLE IF NOT EXISTS notification_requests (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    company_id   bigint NOT NULL,
+    type_key     text NOT NULL,
+    source       text,                       -- módulo que llamó
+    triggered_by text,                       -- usuario o proceso que lo originó
+    data         jsonb NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- Una fila por persona: qué se le quiere decir
+CREATE TABLE IF NOT EXISTS notifications (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    request_id   bigint NOT NULL REFERENCES notification_requests(id),
+    company_id   bigint NOT NULL,
+    type_key     text NOT NULL,
+    recipient_id bigint NOT NULL,
+    event_key    text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    -- Evita duplicados aunque send() se llame dos veces
+    UNIQUE (company_id, type_key, recipient_id, event_key)
+);
+CREATE INDEX IF NOT EXISTS notifications_history
+    ON notifications (company_id, recipient_id, created_at DESC);
+
+-- Una fila por canal: cada envío. Es a la vez la cola del worker
+CREATE TABLE IF NOT EXISTS deliveries (
+    id                  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    notification_id     bigint NOT NULL REFERENCES notifications(id),
+    channel             text NOT NULL,
+    address             text,
+    payload             jsonb NOT NULL,      -- contenido exacto, para auditar
+    priority            smallint NOT NULL,   -- 1 alta, 5 normal, 9 baja
+    status              text NOT NULL CHECK (status IN
+        ('pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped')),
+    status_reason       text,
+    attempts            integer NOT NULL DEFAULT 0,
+    last_error          text,
+    next_attempt_at     timestamptz NOT NULL DEFAULT now(),
+    locked_until        timestamptz,
+    sent_at             timestamptz,
+    provider_message_id text,
+    UNIQUE (notification_id, channel)
+);
+-- Índice parcial: la cola no recorre el historial ya terminado
+CREATE INDEX IF NOT EXISTS deliveries_queue
+    ON deliveries (priority, id) WHERE status IN ('pending', 'processing');
+
+-- Historial: solo se agregan filas, nunca se modifican
+CREATE TABLE IF NOT EXISTS delivery_events (
+    id                bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    delivery_id       bigint NOT NULL REFERENCES deliveries(id),
+    event             text NOT NULL,
+    detail            text,
+    provider_event_id text,                  -- sg_event_id del webhook (diseñado, no implementado)
+    occurred_at       timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (provider_event_id, occurred_at)
+);
+CREATE INDEX IF NOT EXISTS delivery_events_delivery ON delivery_events (delivery_id);
