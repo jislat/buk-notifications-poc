@@ -8,7 +8,6 @@ import base64
 import hashlib
 import logging
 import uuid
-from dataclasses import replace
 from html import escape
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -22,7 +21,7 @@ from central.channels.email import TEST_DOMAIN
 
 from . import clima
 from .casos import CASES, REAL_CASES, Result, run_case, send_as_team, send_real
-from .directorio import COMPANIES, LIMITS, PEOPLE
+from .directorio import COMPANIES, COMPANY, LIMITS, PEOPLE
 
 PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="utf-8"))
 NAV = '<nav><a href="/enviar">Simulador</a> <a href="/">Historial</a></nav>'
@@ -46,6 +45,8 @@ TEAMS = {
 HINTS = {
     1: "todos los canales", 2: "correo y Slack", 3: "proveedor caído", 4: "correo inválido",
     5: "sin direcciones", 6: "correo inválido, WhatsApp y SMS", 7: "solo SMS",
+    8: "correo y Slack", 9: "correo y SMS", 10: "correo, Slack y WhatsApp", 11: "solo correo",
+    12: "correo y Slack", 13: "solo correo",
 }
 CHANNEL_NAMES = {"email": "Correo", "slack": "Slack", "whatsapp": "WhatsApp", "sms": "SMS"}
 ROUTES_TEXT = {
@@ -57,22 +58,27 @@ ROUTES_TEXT = {
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
 
 
-def render_simulator(disabled: set[str]) -> str:
+def render_simulator(disabled: set[str], company: int = COMPANY) -> str:
+    members = [person for person in PEOPLE.values() if person.company_id == company]
     people = "".join(
         f'<label class="check"><input type="checkbox" name="person" value="{person.id}"'
-        f'{" checked" if person.id <= 2 else ""}> {person.first_name}'
+        f'{" checked" if person in members[:2] else ""}> {person.first_name}'
         f'{f" <small>{HINTS[person.id]}</small>" if person.id in HINTS else ""}</label>'
-        for person in PEOPLE.values()
+        for person in members
     )
-    companies = "".join(
-        f'<option value="{key}">{name}{f" (máximo {LIMITS[key]} al día)" if key in LIMITS else ""}</option>'
+    tabs = "".join(
+        f'<a href="/enviar?company={key}"{" aria-current=page" if key == company else ""}>{name}</a>'
         for key, name in COMPANIES.items()
+    )
+    limit = (
+        f"máximo {LIMITS[company]} al día por persona, salvo alertas críticas" if company in LIMITS
+        else "sin límite diario de avisos"
     )
     teams = "".join(
         f"""<form class="card" method="post" action="/enviar">
   <h3>{name}</h3><p>{what}. {ROUTES_TEXT[key]}</p>
   <input type="hidden" name="team" value="{key}">
-  <label>Empresa <select name="company">{companies}</select></label>
+  <input type="hidden" name="company" value="{company}">
   <label>{label} <input name="text" type="{kind}" value="{value}" required maxlength="80"></label>
   <fieldset><legend>Destinatarios</legend>{people}</fieldset>
   <button>Enviar como {name}</button><small>{hint}</small>
@@ -88,7 +94,7 @@ def render_simulator(disabled: set[str]) -> str:
     )
     switches = "".join(
         f"""<form class="channel" method="post" action="/enviar">
-  <input type="hidden" name="channel" value="{key}">
+  <input type="hidden" name="channel" value="{key}"><input type="hidden" name="company" value="{company}">
   <span class="status {'failed' if key in disabled else 'sent'}">{name} {'apagado' if key in disabled else 'encendido'}</span>
   <button name="state" value="{'on' if key in disabled else 'off'}">{'Encender' if key in disabled else 'Apagar'}</button>
 </form>"""
@@ -106,7 +112,8 @@ def render_simulator(disabled: set[str]) -> str:
     )
     content = (
         f'<h1>Simulador de envíos</h1><div class="switches">{switches}</div>'
-        f'<h2>Enviar como un equipo</h2><div class="grid">{teams}</div>'
+        f'<h2>Enviar como un equipo</h2><nav class="tabs" aria-label="Empresa">{tabs}</nav>'
+        f'<p>Empresa {COMPANIES[company]}: {limit}.</p><div class="grid">{teams}</div>'
         f'<h2>Correo real</h2><form class="card" method="post" action="/enviar"><p>{provider}</p>'
         f'<label>Tu correo <input name="address" type="email" required placeholder="tu@correo.com"></label>'
         f'<div class="grid">{real}</div></form>'
@@ -142,7 +149,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
         + (render_progress(counts, retrying, real) if counts else "")
         + "\n".join(web.render_row(row, opened=True) for row in rows)
-        + '<p><a href="/enviar">Volver al simulador</a></p>'
+        + f'<p><a href="{result.back}">Volver al simulador</a></p>'
     )
     live = LIVE if active else ""
     return PAGE.substitute(style=web.STYLE, nav=NAV, title="Resultado", refresh=live, content=content)
@@ -201,8 +208,11 @@ class Handler(web.Handler):
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         if url.path == "/enviar":
+            company = parse_qs(url.query).get("company", [str(COMPANY)])[0]
+            if company not in map(str, COMPANIES):
+                return self.respond(400, "Empresa desconocida")
             with repository.connect() as conn:
-                return self.respond(200, render_simulator(repository.disabled_channels(conn)))
+                return self.respond(200, render_simulator(repository.disabled_channels(conn), int(company)))
         if url.path == "/resultado":
             result = RESULTS.get(url.query)
             if not result:
@@ -218,29 +228,30 @@ class Handler(web.Handler):
             return self.respond(404, "No existe")
         if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
             return self.respond(403, "Solo se puede enviar desde el simulador")
+        company = form.get("company", [str(COMPANY)])[0]
+        if company not in map(str, COMPANIES):
+            return self.respond(400, "Empresa desconocida")
+        back = f"/enviar?company={company}"
         if form.get("channel", [""])[0] in CHANNEL_NAMES:
             with repository.connect() as conn:
                 repository.set_channel(conn, form["channel"][0], form.get("state") == ["on"])
-            return self.redirect("/enviar")
+            return self.redirect(back)
         try:
             if "case" in form:
                 result = run_case(form["case"][0])
             elif "real" in form:
                 result = send_real(form["real"][0], form["address"][0].strip())
             else:
-                company = int(form["company"][0])
-                if company not in COMPANIES:
-                    raise KeyError(company)
-                people = [
-                    replace(PEOPLE[int(value)], company_id=company) for value in form.get("person", [])
-                ]
+                people = [PEOPLE[int(value)] for value in form.get("person", [])]
+                if any(person.company_id != int(company) for person in people):
+                    raise KeyError("persona de otra empresa")
                 team = form["team"][0]
                 if team not in TEAMS:
                     raise KeyError(team)
                 result = send_as_team(team, people, form["text"][0])
-                result.company_id = company
+                result.company_id, result.back = int(company), back
         except ValueError as error:  # lo que un módulo recibiría al llamar mal a send()
-            result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)])
+            result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)], back=back)
         except KeyError:
             return self.respond(400, "Datos incompletos o desconocidos")
         key = uuid.uuid4().hex

@@ -101,3 +101,9 @@ def test_el_panel_muestra_cada_etapa(conn, work):
     assert phase() == "retry"
     work()
     assert phase() == "done"
+
+
+def test_solo_muestra_las_personas_de_la_empresa():
+    page = simulador.render_simulator(set(), company=2)
+    assert "Elena" in page and "Tomás" in page
+    assert "Ana" not in page.split("<h2>Correo real</h2>")[0]
