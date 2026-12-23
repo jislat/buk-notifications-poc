@@ -58,7 +58,7 @@ docker compose down -v                                               # borrar to
 
 | Tecnología | Versión | Para qué | Dónde se fija |
 |---|---|---|---|
-| Python | 3.12.16 | Lenguaje; la web usa su biblioteca estándar, sin framework | `Dockerfile` |
+| Python | 3.14.11 | Lenguaje; la web usa su biblioteca estándar, sin framework | `Dockerfile` |
 | PostgreSQL | 17.12 | Datos y cola de la PoC | `docker-compose.yml` |
 | psycopg | 3.3.10 | Conexión a PostgreSQL, con SQL directo | `requirements.txt` |
 | pytest | 9.2.0 | Pruebas | `requirements.txt` |

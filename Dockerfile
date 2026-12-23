@@ -1,4 +1,4 @@
-FROM python:3.12.16-slim
+FROM python:3.14.11-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt .
