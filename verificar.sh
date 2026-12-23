@@ -22,7 +22,8 @@ instalar_docker() {
     command -v colima >/dev/null || { echo "Docker está instalado pero apagado: ábrelo"; exit 1; }
     colima start
   fi
-  docker compose up --build -d
+  docker compose --profile tools build  # incluye `app`, la que corre las pruebas
+  docker compose up -d
   docker compose run --rm app python -m pytest -q -p no:cacheprovider
   docker compose run --rm app python -m ejemplo.demo
   sleep 10
