@@ -23,12 +23,15 @@ BirthNotification.send(recipients=[ana, pedro], data={"year": 2026})
 Requiere Docker. En un Mac con Homebrew, `./verificar.sh` lo instala si falta, levanta todo y lo prueba.
 
 ```bash
-docker compose up --build -d                              # base de datos y worker
+docker compose up --build -d                              # base de datos, worker y web
 docker compose run --rm app python -m ejemplo.demo        # encola ejemplos
 docker compose logs -f worker                             # ver el procesamiento
 docker compose run --rm app python -m central history 1 1 # auditoría de Ana
 docker compose run --rm app python -m central history 1 3 # Luisa, con reintentos
 ```
+
+**Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el
+recorrido de cada envío. Si el puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
 
 El correo es simulado: cada uno queda como HTML en `outbox/`. Para enviar correos reales,
 copia `.env.example` a `.env`, completa los datos de SendGrid y repite `docker compose up -d`.
@@ -56,6 +59,7 @@ docker compose down -v                                               # borrar to
 | `central/policy.py` | Qué canales usa cada categoría y cuándo no enviar |
 | `central/repository.py` | Todo el SQL |
 | `central/worker.py` | Toma pendientes, envía y reintenta |
+| `central/web.py` | Historial en el navegador, de solo lectura |
 | `central/channels/` | Un adaptador por canal |
 | `central/schema.sql` | Modelo de datos |
 | `ejemplo/` | Módulos del monolito que usan la central |
@@ -99,5 +103,5 @@ y los workers reciben de ahí. Las definiciones, `send()`, la política y los ca
 
 ## Fuera de la PoC
 
-Límites antispam, preferencias, canales de respaldo, webhook de SendGrid e interfaz de historial.
+Límites antispam, preferencias, canales de respaldo, webhook de SendGrid e inicio de sesión para el historial.
 Están diseñados en el documento. Los estados `delivered` y `bounced` ya existen en el modelo para el webhook.
