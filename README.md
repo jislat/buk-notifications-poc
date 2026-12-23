@@ -54,6 +54,19 @@ docker compose run --rm app python -m ejemplo channel email off      # apagar el
 docker compose down -v                                               # borrar todo
 ```
 
+## Tecnologías y versiones
+
+| Tecnología | Versión | Para qué | Dónde se fija |
+|---|---|---|---|
+| Python | 3.12.16 | Lenguaje; la web usa su biblioteca estándar, sin framework | `Dockerfile` |
+| PostgreSQL | 17.12 | Datos y cola de la PoC | `docker-compose.yml` |
+| psycopg | 3.3.10 | Conexión a PostgreSQL, con SQL directo | `requirements.txt` |
+| pytest | 9.2.0 | Pruebas | `requirements.txt` |
+| SendGrid | API v3 | Envío real de correos, opcional | `central/channels/email.py` |
+
+En el equipo solo hace falta Docker con Compose v2. Para cambiar una versión, edita su archivo y repite
+`docker compose up --build -d`.
+
 ## Capas
 
 | Archivo | Responsabilidad |
