@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS notifications_history
     ON notifications (company_id, recipient_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS notifications_recent ON notifications (company_id, created_at DESC);
 
 -- Una fila por canal: cada envío. Es a la vez la cola del worker
 CREATE TABLE IF NOT EXISTS deliveries (

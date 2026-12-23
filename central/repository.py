@@ -169,11 +169,17 @@ def finish(
 
 # --- Auditoría -----------------------------------------------------------
 
-def history(conn: psycopg.Connection, company_id: int, recipient_id: int) -> list[dict[str, Any]]:
-    """Quién, cuándo, cómo, con qué contenido y qué pasó, para una persona."""
+def history(
+    conn: psycopg.Connection, company_id: int,
+    recipient_id: int | None = None, status: str | None = None,
+) -> list[dict[str, Any]]:
+    """Quién, cuándo, cómo, con qué contenido y qué pasó.
+
+    Los últimos 100 envíos de una persona o, sin `recipient_id`, de la empresa.
+    """
     with conn.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
-            """SELECT n.type_key, n.event_key, n.created_at, r.source, r.triggered_by,
+            """SELECT n.recipient_id, n.type_key, n.event_key, n.created_at, r.source, r.triggered_by,
                       d.id AS delivery_id, d.channel, d.address, d.status, d.status_reason,
                       d.last_error, d.attempts, d.sent_at, d.payload,
                       (SELECT json_agg(json_build_object(
@@ -185,8 +191,10 @@ def history(conn: psycopg.Connection, company_id: int, recipient_id: int) -> lis
                FROM notifications n
                JOIN notification_requests r ON r.id = n.request_id
                JOIN deliveries d ON d.notification_id = n.id
-               WHERE n.company_id = %s AND n.recipient_id = %s
+               WHERE n.company_id = %(company)s
+                 AND (%(recipient)s::bigint IS NULL OR n.recipient_id = %(recipient)s)
+                 AND (%(status)s::text IS NULL OR d.status = %(status)s)
                ORDER BY n.created_at DESC, d.id
                LIMIT 100""",
-            (company_id, recipient_id),
+            {"company": company_id, "recipient": recipient_id, "status": status},
         ).fetchall()

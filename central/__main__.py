@@ -1,8 +1,8 @@
-"""Consola: python -m central init-db | worker | history"""
+"""Consola: python -m central init-db | worker | history | web"""
 import argparse
 import logging
 
-from . import repository, worker
+from . import repository, web, worker
 
 
 def print_history(company_id: int, recipient_id: int) -> None:
@@ -28,6 +28,9 @@ def main() -> None:
     history_parser = commands.add_parser("history", help="auditoría de una persona")
     history_parser.add_argument("company_id", type=int)
     history_parser.add_argument("recipient_id", type=int)
+    web_parser = commands.add_parser("web", help="historial en el navegador")
+    web_parser.add_argument("--host", default="127.0.0.1")
+    web_parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -37,6 +40,8 @@ def main() -> None:
         print("Tablas listas")
     elif args.command == "worker":
         worker.run(until_empty=args.until_empty)
+    elif args.command == "web":
+        web.run(args.host, args.port)
     else:
         print_history(args.company_id, args.recipient_id)
 
