@@ -60,5 +60,5 @@ def enqueue(
         request_id=request_id,
         created=len(created),
         duplicates=len(people) - len(created),
-        skipped=sum(row.plan.status == "skipped" for row in rows),
+        no_address=sum(row.plan.status == "no_address" for row in rows),
     )

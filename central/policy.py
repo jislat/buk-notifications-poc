@@ -20,7 +20,7 @@ class Plan:
     """Una entrega por crear: por qué canal y en qué estado parte."""
     channel: str
     address: str | None
-    status: str  # pending, standby (respaldo en reserva) o skipped
+    status: str  # pending, standby (respaldo en reserva) o no_address
     reason: str | None = None
     fallback_order: int | None = None
 
@@ -46,7 +46,7 @@ def plan(category: str, addresses: Mapping[str, str]) -> list[Plan]:
         if channel in addresses:
             plans.append(Plan(channel, addresses[channel], "pending"))
         else:
-            plans.append(Plan(channel, None, "skipped", "sin dirección para el canal"))
+            plans.append(Plan(channel, None, "no_address", f"falta la dirección de {channel}"))
             missing.append(channel)
     for order, channel in enumerate(route.fallback, 1):
         if channel not in addresses:

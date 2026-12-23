@@ -29,6 +29,7 @@ STATUSES = {
     "bounced": "Rebotado",
     "failed": "Fallido",
     "skipped": "Omitido",
+    "no_address": "Sin dirección",
 }
 EVENTS = {
     **STATUSES,

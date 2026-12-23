@@ -15,9 +15,9 @@ def states(plans):
 
 @pytest.mark.parametrize("addresses, expected", [
     (ALL, [("email", "pending"), ("whatsapp", "standby"), ("sms", "standby")]),
-    ({"whatsapp": "w", "sms": "s"}, [("email", "skipped"), ("whatsapp", "pending"), ("sms", "standby")]),
-    ({"sms": "s"}, [("email", "skipped"), ("sms", "pending")]),
-    ({}, [("email", "skipped")]),
+    ({"whatsapp": "w", "sms": "s"}, [("email", "no_address"), ("whatsapp", "pending"), ("sms", "standby")]),
+    ({"sms": "s"}, [("email", "no_address"), ("sms", "pending")]),
+    ({}, [("email", "no_address")]),
 ])
 def test_plan_segun_las_direcciones(addresses, expected):
     assert states(plan("security", addresses)) == expected

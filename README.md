@@ -88,12 +88,15 @@ central, para probar varios canales. Las rutas por categoría quedan así:
 
 | Categoría | Canales | Si no se puede |
 |---|---|---|
-| Celebraciones | Correo | Se omite |
-| Encuestas | Correo y Slack a la vez | Se omite el canal que falte |
+| Celebraciones | Correo | No se envía |
+| Encuestas | Correo y Slack a la vez | Sale solo por el otro |
 | Seguridad | Correo | WhatsApp y después SMS |
 
 El respaldo se usa cuando el canal está apagado, la persona no tiene esa dirección o el envío falla de forma definitiva.
 Mientras queden reintentos, sigue en reserva. Si el aviso sale por otro canal, queda como "No requerido".
+
+Cuando no se envía, el estado dice por qué: **Omitido** es una decisión (canal apagado), **Sin dirección** es un dato que
+falta en la persona y **Fallido** es un rechazo del proveedor o 5 intentos sin éxito.
 
 ### Agregar un canal
 

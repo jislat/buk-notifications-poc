@@ -43,7 +43,7 @@ def test_faltan_datos_no_guarda_nada(conn):
 def test_persona_sin_correo_queda_registrada(conn):
     BirthNotification.send([Recipient(9, 1, "Sofía")], YEAR, conn=conn)
     assert rows(conn, "SELECT status, status_reason FROM deliveries") == [
-        ("skipped", "sin dirección para el canal")
+        ("no_address", "falta la dirección de email")
     ]
 
 

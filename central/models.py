@@ -41,4 +41,4 @@ class SendSummary:
     request_id: int
     created: int
     duplicates: int
-    skipped: int
+    no_address: int

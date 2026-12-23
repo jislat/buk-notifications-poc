@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS deliveries (
     payload             jsonb NOT NULL,      -- contenido exacto, para auditar
     priority            smallint NOT NULL,   -- 1 alta, 5 normal, 9 baja
     status              text NOT NULL CHECK (status IN
-        ('standby', 'unused', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped')),
+        ('standby', 'unused', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped',
+                 'no_address')),
     status_reason       text,
     attempts            integer NOT NULL DEFAULT 0,
     last_error          text,
@@ -56,13 +57,15 @@ ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS fallback_order smallint;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_constraint
                    WHERE conrelid = 'deliveries'::regclass AND conname = 'deliveries_status_check'
-                     AND pg_get_constraintdef(oid) LIKE '%unused%') THEN
+                     AND pg_get_constraintdef(oid) LIKE '%no_address%') THEN
         ALTER TABLE deliveries
             DROP CONSTRAINT deliveries_status_check,
             ADD CONSTRAINT deliveries_status_check CHECK (status IN
-                ('standby', 'unused', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped'));
+                ('standby', 'unused', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped',
+                 'no_address'));
         UPDATE deliveries s SET status = 'unused' WHERE status = 'standby' AND EXISTS (
             SELECT FROM deliveries d WHERE d.notification_id = s.notification_id AND d.status = 'sent');
+        UPDATE deliveries SET status = 'no_address' WHERE status = 'skipped' AND address IS NULL;
     END IF;
 END $$;
 -- Índice parcial: la cola no recorre el historial ya terminado

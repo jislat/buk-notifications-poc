@@ -20,6 +20,8 @@ small { display: block; overflow-wrap: anywhere; }
   background: #e6ebf1; color: #3b4a59; }
 .sent, .delivered { background: #dcf3e4; color: #14612f; }
 .failed, .bounced { background: #fbe0de; color: #942018; }
+.skipped { background: #e9e0f7; color: #56308a; }
+.no_address { background: #ffdcc2; color: #853800; }
 .pending, .processing { background: #fdeecb; color: #7a4d00; }
 .detail { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 24px; padding: 4px 16px 16px;
   border-top: 1px solid #eef1f5; }

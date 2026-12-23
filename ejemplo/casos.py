@@ -28,7 +28,7 @@ class Result:
         self.request_ids.append(summary.request_id)
         self.lines.append(
             f"{label}: {summary.created} nuevas, {summary.duplicates} repetidas, "
-            f"{summary.skipped} sin dirección"
+            f"{summary.no_address} sin dirección"
         )
 
 
@@ -190,7 +190,7 @@ CASES: dict[str, Case] = {
     "invalido": Case("Correo inválido",
         "El de Mario falla sin reintentos. El de Ana sale igual.", bad_address),
     "sin-correo": Case("Persona sin correo",
-        "El de Sofía queda omitido, con el motivo. El de Ana sale igual.", no_address),
+        "El de Sofía no se puede enviar porque falta su dirección. El de Ana sale igual.", no_address),
     "faltan-datos": Case("Faltan datos",
         "send() avisa qué falta y no guarda nada.", missing_data),
     "revertir": Case("El negocio falla después de notificar",
