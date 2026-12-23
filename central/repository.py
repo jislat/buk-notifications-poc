@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from . import config
@@ -164,3 +165,28 @@ def finish(
             (delivery.message.delivery_id, event if updated else f"late_{event}", detail),
         )
     return updated
+
+
+# --- Auditoría -----------------------------------------------------------
+
+def history(conn: psycopg.Connection, company_id: int, recipient_id: int) -> list[dict[str, Any]]:
+    """Quién, cuándo, cómo, con qué contenido y qué pasó, para una persona."""
+    with conn.cursor(row_factory=dict_row) as cursor:
+        return cursor.execute(
+            """SELECT n.type_key, n.event_key, n.created_at, r.source, r.triggered_by,
+                      d.id AS delivery_id, d.channel, d.address, d.status, d.status_reason,
+                      d.last_error, d.attempts, d.sent_at, d.payload,
+                      (SELECT json_agg(json_build_object(
+                                  'event', e.event, 'detail', e.detail,
+                                  'at', to_char(e.occurred_at AT TIME ZONE 'UTC',
+                                                'YYYY-MM-DD HH24:MI:SS "UTC"'))
+                              ORDER BY e.occurred_at, e.id)
+                       FROM delivery_events e WHERE e.delivery_id = d.id) AS events
+               FROM notifications n
+               JOIN notification_requests r ON r.id = n.request_id
+               JOIN deliveries d ON d.notification_id = n.id
+               WHERE n.company_id = %s AND n.recipient_id = %s
+               ORDER BY n.created_at DESC, d.id
+               LIMIT 100""",
+            (company_id, recipient_id),
+        ).fetchall()
