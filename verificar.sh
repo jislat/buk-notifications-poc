@@ -26,8 +26,8 @@ instalar_docker() {
   docker compose run --rm app python -m pytest -q -p no:cacheprovider
   docker compose run --rm app python -m ejemplo.demo
   sleep 10
-  docker compose run --rm app python -m central history 1 1
-  docker compose run --rm app python -m central history 1 3
+  docker compose run --rm app python -m ejemplo history 1 1
+  docker compose run --rm app python -m ejemplo history 1 3
   docker compose logs --no-color --tail 30 worker
   docker compose ps -a
   curl -fsS "http://localhost:${WEB_PORT:-8000}/" | grep -o "[0-9]* envíos"

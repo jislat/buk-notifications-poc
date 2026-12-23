@@ -26,13 +26,13 @@ Requiere Docker. En un Mac con Homebrew, `./verificar.sh` lo instala si falta, l
 docker compose up --build -d                              # base de datos, worker y web
 docker compose run --rm app python -m ejemplo.demo        # encola ejemplos
 docker compose logs -f worker                             # ver el procesamiento
-docker compose run --rm app python -m central history 1 1 # auditoría de Ana
-docker compose run --rm app python -m central history 1 3 # Luisa, con reintentos
+docker compose run --rm app python -m ejemplo history 1 1 # auditoría de Ana
+docker compose run --rm app python -m ejemplo history 1 3 # Luisa, con reintentos
 ```
 
 **Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: llamadas
-repetidas o simultáneas, proveedor caído, correo inválido, datos faltantes, una transacción que se revierte, el correo
-apagado, prioridades y un worker que muere. El resultado se actualiza solo. Funciona únicamente con el correo simulado.
+repetidas o simultáneas, proveedor caído, datos faltantes, una transacción que se revierte, canales apagados, la
+jerarquía de respaldo, prioridades y un worker que muere. El resultado se actualiza solo. Funciona únicamente con el correo simulado.
 
 **Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el
 recorrido de cada envío. Si el puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
@@ -50,7 +50,7 @@ Otros comandos:
 ```bash
 docker compose run --rm app python -m pytest -q -p no:cacheprovider  # pruebas
 docker compose up -d --scale worker=3                                # más workers
-docker compose run --rm app python -m central channel email off      # apagar el correo (on lo enciende)
+docker compose run --rm app python -m ejemplo channel email off      # apagar el correo (on lo enciende)
 docker compose down -v                                               # borrar todo
 ```
 
@@ -60,7 +60,7 @@ docker compose down -v                                               # borrar to
 |---|---|
 | `central/definition.py` | Definir notificaciones (parte 1.1). No menciona canales |
 | `central/service.py` | `send()` (parte 1.2): valida, ordena y guarda |
-| `central/policy.py` | Qué canales usa cada categoría y cuándo no enviar |
+| `central/policy.py` | Qué canales usa cada categoría, su respaldo y cuándo no enviar |
 | `central/repository.py` | Todo el SQL |
 | `central/worker.py` | Toma pendientes, envía y reintenta |
 | `central/web.py` | Historial en el navegador, de solo lectura |
@@ -68,29 +68,41 @@ docker compose down -v                                               # borrar to
 | `central/schema.sql` | Modelo de datos |
 | `ejemplo/` | Módulos del monolito que usan la central, demo y simulador |
 
-## Agregar un canal
+## Canales y jerarquía
 
-Las definiciones no cambian. Por ejemplo, para Slack:
+La central trae solo el correo. `ejemplo/canales.py` agrega Slack, WhatsApp y SMS **simulados**, desde fuera de la
+central, para probar varios canales. Las rutas por categoría quedan así:
 
-1. Crear `central/channels/slack.py` con el mismo contrato:
+| Categoría | Canales | Si no se puede |
+|---|---|---|
+| Celebraciones | Correo | Se omite |
+| Encuestas | Correo y Slack a la vez | Se omite el canal que falte |
+| Seguridad | Correo | WhatsApp y después SMS |
+
+El respaldo se usa cuando el canal está apagado, la persona no tiene esa dirección o el envío falla de forma definitiva.
+Mientras queden reintentos, sigue en reserva.
+
+### Agregar un canal
+
+Las definiciones no cambian. Por ejemplo, para Teams, en `ejemplo/canales.py`:
+
+1. Crear el adaptador, con el mismo contrato que los demás:
 
    ```python
-   from ..models import Message, SendResult
-
-
-   class SlackChannel:
-       key = "slack"
+   class TeamsChannel:
+       key = "teams"
 
        def send(self, message: Message) -> SendResult:
-           print(f"Slack a {message.address}: {message.content.title}")
+           print(f"Teams a {message.address}: {message.content.title}")
            return SendResult(ok=True)
+
+   CHANNELS["teams"] = TeamsChannel()
    ```
 
-2. Registrarlo en `central/channels/__init__.py`.
-3. Agregar `"slack"` a la categoría en `central/policy.py`.
-4. Entregar la dirección: `Recipient(1, 1, "Ana", {"email": "...", "slack": "U012ANA"})`.
+2. Asignarlo a una categoría: `ROUTES["celebration"] = Route(("email", "teams"))`.
+3. Entregar la dirección: `person(1, "Ana", email="...", teams="ana")`, en `ejemplo/directorio.py`.
 
-Después, `docker compose restart worker`.
+Después, `docker compose restart worker web`.
 
 ## Garantías
 
@@ -107,5 +119,5 @@ y los workers reciben de ahí. Las definiciones, `send()`, la política y los ca
 
 ## Fuera de la PoC
 
-Límites antispam, preferencias, canales de respaldo, webhook de SendGrid e inicio de sesión para el historial.
+Límites antispam, preferencias, webhook de SendGrid e inicio de sesión para el historial.
 Están diseñados en el documento. Los estados `delivered` y `bounced` ya existen en el modelo para el webhook.
