@@ -16,3 +16,20 @@ class Content:
     """Contenido neutral: cada canal decide cómo mostrarlo."""
     title: str
     body: str
+
+
+@dataclass(frozen=True)
+class Message:
+    """Lo que recibe cualquier canal."""
+    delivery_id: int
+    address: str
+    content: Content
+
+
+@dataclass(frozen=True)
+class SendResult:
+    """Lo que responde cualquier canal."""
+    ok: bool
+    provider_message_id: str | None = None
+    error: str | None = None
+    retryable: bool = False
