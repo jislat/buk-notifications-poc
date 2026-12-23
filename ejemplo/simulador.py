@@ -18,7 +18,7 @@ import psycopg
 from central import config, repository, web
 
 from . import clima
-from .casos import CASES, Result, run_case, send_as_team
+from .casos import CASES, REAL_CASES, Result, run_case, send_as_team, send_real
 from .directorio import COMPANIES, LIMITS, PEOPLE
 
 PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="utf-8"))
@@ -84,9 +84,22 @@ def render_simulator(disabled: set[str]) -> str:
 </form>"""
         for key, name in CHANNEL_NAMES.items()
     )
+    provider = (
+        "SendGrid está activo: estos correos salen de verdad. Las direcciones @example.com siguen simuladas."
+        if config.EMAIL_PROVIDER == "sendgrid" else
+        "SendGrid está apagado, así que también se simulan. Para activarlo, completa <code>.env</code> "
+        "y ejecuta <code>docker compose up -d</code>."
+    )
+    real = "".join(
+        f'<div><button name="real" value="{key}">{title}</button><small>{expected}</small></div>'
+        for key, (title, expected) in REAL_CASES.items()
+    )
     content = (
         f'<h1>Simulador de envíos</h1><div class="switches">{switches}</div>'
         f'<h2>Enviar como un equipo</h2><div class="grid">{teams}</div>'
+        f'<h2>Correo real</h2><form class="card" method="post" action="/enviar"><p>{provider}</p>'
+        f'<label>Tu correo <input name="address" type="email" required placeholder="tu@correo.com"></label>'
+        f'<div class="grid">{real}</div></form>'
         f'<h2>Casos borde</h2><div class="grid">{cases}</div>'
     )
     return PAGE.substitute(style=web.STYLE, nav=NAV, title="Simulador", refresh="", content=content)
@@ -165,9 +178,6 @@ class Handler(web.Handler):
             return self.respond(404, "No existe")
         if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
             return self.respond(403, "Solo se puede enviar desde el simulador")
-        if config.EMAIL_PROVIDER != "fake":
-            return self.respond(409, "El simulador solo funciona con EMAIL_PROVIDER=fake, "
-                                     "para no enviar correos reales a direcciones de ejemplo")
         if form.get("channel", [""])[0] in CHANNEL_NAMES:
             with repository.connect() as conn:
                 repository.set_channel(conn, form["channel"][0], form.get("state") == ["on"])
@@ -175,6 +185,8 @@ class Handler(web.Handler):
         try:
             if "case" in form:
                 result = run_case(form["case"][0])
+            elif "real" in form:
+                result = send_real(form["real"][0], form["address"][0].strip())
             else:
                 company = int(form["company"][0])
                 if company not in COMPANIES:

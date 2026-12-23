@@ -13,6 +13,7 @@ from ..models import Message, SendResult
 
 TEMPLATE = string.Template((Path(__file__).parent / "email.html").read_text(encoding="utf-8"))
 SENDGRID_URL = "https://api.sendgrid.com/v3/mail/send"
+TEST_DOMAIN = "@example.com"  # reservado para ejemplos: no existe nadie ahí, así que nunca sale de verdad
 
 
 def build_email(message: Message) -> dict[str, Any]:
@@ -41,7 +42,7 @@ class EmailChannel:
 
     def send(self, message: Message) -> SendResult:
         email = build_email(message)
-        if config.EMAIL_PROVIDER == "sendgrid":
+        if config.EMAIL_PROVIDER == "sendgrid" and not message.address.endswith(TEST_DOMAIN):
             return self._sendgrid(email)
         return self._fake(message, email)
 

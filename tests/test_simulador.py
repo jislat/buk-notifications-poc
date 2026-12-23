@@ -5,8 +5,10 @@ import pytest
 
 from ayuda import rows
 from central import config, repository, web
+from central.channels.email import EmailChannel
+from central.models import SendResult
 from ejemplo import simulador
-from ejemplo.casos import CASES, run_case, send_as_team
+from ejemplo.casos import CASES, REAL_CASES, run_case, send_as_team, send_real
 from ejemplo.directorio import ana, pedro
 
 EXPECTED = {
@@ -61,3 +63,26 @@ def test_cada_empresa_ve_solo_sus_envios(conn, work):
     assert len(repository.history(conn, 1)) == len(repository.history(conn, 2)) == 1
     page = web.render_page([], 2, None, None, companies=simulador.COMPANIES)
     assert '<option value="2" selected>Transportes Cóndor</option>' in page
+
+
+@pytest.mark.parametrize("key", REAL_CASES)
+def test_de_dos_llamadas_a_la_vez_sale_un_solo_correo_real(conn, work, monkeypatch, key):
+    sent = []
+
+    def sendgrid(self, email):
+        sent.append(email["personalizations"][0]["to"][0]["email"])
+        return SendResult(ok=True)
+
+    monkeypatch.setattr(config, "EMAIL_PROVIDER", "sendgrid")
+    monkeypatch.setattr(EmailChannel, "_sendgrid", sendgrid)
+    result = send_real(key, "yo@correo.cl")
+    send_as_team("personas", [ana], "2026")  # @example.com nunca sale de verdad
+    while work():
+        pass
+    assert sent == ["yo@correo.cl"]
+    assert "Terminado" in simulador.render_result(conn, result)
+
+
+def test_rechaza_un_correo_mal_escrito():
+    with pytest.raises(ValueError, match="no es válido"):
+        send_real("uno", "sin-arroba")

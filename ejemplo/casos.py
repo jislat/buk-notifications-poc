@@ -1,4 +1,5 @@
 """Casos borde del simulador. Cada uno usa la central igual que un módulo real."""
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -196,6 +197,46 @@ def dead_worker(conn: psycopg.Connection, result: Result) -> None:
             (summary.request_id,),
         )
     result.add("send()", summary)
+
+
+REAL_COMPANY = 4  # permite 1 aviso al día por persona
+REAL_CASES = {
+    "equipos": ("Dos equipos a la vez",
+                "La empresa permite 1 aviso al día por persona: sale 1 correo y el otro queda omitido."),
+    "repetido": ("La misma llamada dos veces a la vez",
+                 "La segunda no crea nada: sale 1 correo."),
+    "uno": ("Un solo aviso", "Sale 1 correo."),
+}
+
+
+def send_real(key: str, address: str) -> Result:
+    """Envía a una dirección real, si EMAIL_PROVIDER=sendgrid."""
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", address):
+        raise ValueError(f"El correo {address!r} no es válido")
+    title, expected = REAL_CASES[key]
+    result = Result(title, expected, company_id=REAL_COMPANY)
+    with repository.connect() as conn:
+        repository.set_daily_limit(conn, REAL_COMPANY, LIMITS[REAL_COMPANY])
+        repository.set_channel(conn, "email", True)  # otro caso pudo dejarlo apagado
+    # Persona nueva en cada prueba, para no caer en la deduplicación ni en el límite
+    person = Recipient(new_id(), REAL_COMPANY, "Jorge", {"email": address})
+
+    def birthday() -> SendSummary:
+        return personas.celebrate_birthdays([person], date.today())
+
+    calls: dict[str, dict[str, Callable[[], SendSummary]]] = {
+        "equipos": {
+            "Beneficios": lambda: otros_equipos.BenefitNotification.send(
+                [person], {"benefit": "Gimnasio"}, source="beneficios"),
+            "Vacaciones": lambda: otros_equipos.VacationNotification.send(
+                [person], {"days": 5, "year": date.today().year}, source="vacaciones"),
+        },
+        "repetido": {"Servidor A": birthday, "Servidor B": birthday},
+        "uno": {"Personas": birthday},
+    }
+    for name, summary in at_once(calls[key]).items():
+        result.add(name, summary)
+    return result
 
 
 CASES: dict[str, Case] = {

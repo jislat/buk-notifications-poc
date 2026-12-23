@@ -33,7 +33,7 @@ docker compose run --rm app python -m ejemplo history 1 3 # Luisa, con reintento
 **Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: spam de varios
 equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, datos faltantes, una transacción
 que se revierte, canales apagados, la jerarquía de respaldo, prioridades y un worker que muere. El resultado se
-actualiza solo. Funciona únicamente con el correo simulado.
+actualiza solo.
 
 **Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el recorrido
 de cada envío. Las empresas son ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el
@@ -41,7 +41,10 @@ puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
 
 El correo es simulado: cada uno queda como HTML en `outbox/`. Para enviar correos reales,
 copia `.env.example` a `.env`, completa los datos de SendGrid y repite `docker compose up -d`.
-El remitente debe estar verificado en SendGrid. Para probar con correos reales:
+El remitente debe estar verificado en SendGrid. Las direcciones `@example.com` siguen simuladas.
+
+Para probar, usa la sección **Correo real** del simulador: escribe tu correo y envía, por ejemplo, dos avisos a la vez
+para comprobar que llega uno. También se puede por consola:
 
 ```bash
 docker compose run --rm app python -m ejemplo.correo_real tu@correo.com                  # un aviso
