@@ -1,5 +1,4 @@
 """Casos borde del simulador. Cada uno usa la central igual que un módulo real."""
-import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -11,9 +10,10 @@ from central import Recipient, repository
 from central.definition import MissingVariables
 from central.models import SendSummary
 
-from . import clima, personas, seguridad
+from . import clima, otros_equipos, personas, seguridad
 from .canales import CHANNELS
-from .directorio import COMPANY, ana, carla, diego, luisa, mario, pedro, person, sofia
+from .directorio import COMPANY, LIMITS, ana, carla, diego, luisa, mario, pedro, person, sofia
+from .simultaneo import at_once
 
 
 @dataclass
@@ -44,6 +44,10 @@ def login_id() -> str:
     return uuid.uuid4().hex[:8]
 
 
+def new_id() -> int:
+    return uuid.uuid4().int % 10**12 + 1000
+
+
 def survey_request(conn: psycopg.Connection, survey_id: int) -> int:
     """La llamada a send() que hizo create_survey."""
     row = conn.execute(
@@ -70,23 +74,37 @@ def repeated_call(conn: psycopg.Connection, result: Result) -> None:
 
 
 def simultaneous_calls(conn: psycopg.Connection, result: Result) -> None:
-    same_login, start = login_id(), threading.Barrier(2)
-    summaries: dict[str, SendSummary] = {}
-
-    def call(name: str, people: list[Recipient]) -> None:
-        start.wait(timeout=5)
-        summaries[name] = seguridad.alert_new_login(people, "Lima", same_login)
-
-    threads = [
-        threading.Thread(target=call, args=("Servidor A (Ana, Pedro)", [ana, pedro])),
-        threading.Thread(target=call, args=("Servidor B (Pedro, Ana)", [pedro, ana])),
-    ]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    for name, summary in sorted(summaries.items()):
+    same_login = login_id()
+    summaries = at_once({
+        "Servidor A (Ana, Pedro)": lambda: seguridad.alert_new_login([ana, pedro], "Lima", same_login),
+        "Servidor B (Pedro, Ana)": lambda: seguridad.alert_new_login([pedro, ana], "Lima", same_login),
+    })
+    for name, summary in summaries.items():
         result.add(name, summary)
+
+
+def spam(company_id: int) -> Callable[[psycopg.Connection, Result], None]:
+    """Seis equipos escriben a la misma persona en el mismo instante."""
+    def run(conn: psycopg.Connection, result: Result) -> None:
+        result.company_id = company_id
+        repository.set_daily_limit(conn, company_id, LIMITS.get(company_id))
+        # Persona nueva en cada prueba, para partir con el cupo del día completo
+        target = Recipient(new_id(), company_id, "Valentina", {"email": "valentina@example.com"})
+        summaries = at_once({
+            "Beneficios": lambda: otros_equipos.BenefitNotification.send(
+                [target], {"benefit": "Gimnasio"}, source="beneficios"),
+            "Vacaciones": lambda: otros_equipos.VacationNotification.send(
+                [target], {"days": 5, "year": 2026}, source="vacaciones"),
+            "Capacitación": lambda: otros_equipos.CourseNotification.send(
+                [target], {"course": "Primeros auxilios"}, source="capacitacion"),
+            "Comunicaciones": lambda: otros_equipos.NewsNotification.send(
+                [target], {"month": "diciembre"}, source="comunicaciones"),
+            "Personas": lambda: personas.celebrate_birthdays([target], date(2026, 1, 1)),
+            "Seguridad (crítica)": lambda: seguridad.alert_new_login([target], "Lima", login_id()),
+        })
+        for name, summary in summaries.items():
+            result.add(name, summary)
+    return run
 
 
 def provider_down(conn: psycopg.Connection, result: Result) -> None:
@@ -150,7 +168,7 @@ def fallback_without_address(conn: psycopg.Connection, result: Result) -> None:
 
 
 def urgent_first(conn: psycopg.Connection, result: Result) -> None:
-    first = uuid.uuid4().int % 10**12 + 1000  # personas nuevas en cada prueba
+    first = new_id()  # personas nuevas en cada prueba
     crowd = [person(first + i, f"Persona {i}", email=f"p{i}@example.com") for i in range(300)]
     with conn.transaction():  # el worker ve todo a la vez
         birthdays = personas.BirthNotification.send(crowd, {"year": 2026}, source="personas", conn=conn)
@@ -181,6 +199,11 @@ def dead_worker(conn: psycopg.Connection, result: Result) -> None:
 
 
 CASES: dict[str, Case] = {
+    "spam": Case("Spam: seis equipos a la vez",
+        "Sin límite, la misma persona recibe los seis correos.", spam(company_id=1)),
+    "antispam": Case("Los mismos seis, con límite diario",
+        "La empresa permite 3 al día: llegan 3 y la alerta crítica, que no se limita. Los otros 2 se omiten.",
+        spam(company_id=3)),
     "repetida": Case("Llamar dos veces por error",
         "La segunda llamada no crea nada: cada persona recibe un solo correo.", repeated_call),
     "simultaneas": Case("Dos servidores a la vez",

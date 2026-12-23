@@ -30,19 +30,23 @@ docker compose run --rm app python -m ejemplo history 1 1 # auditoría de Ana
 docker compose run --rm app python -m ejemplo history 1 3 # Luisa, con reintentos
 ```
 
-**Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: llamadas
-repetidas o simultáneas, proveedor caído, datos faltantes, una transacción que se revierte, canales apagados, la
-jerarquía de respaldo, prioridades y un worker que muere. El resultado se actualiza solo. Funciona únicamente con el correo simulado.
+**Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: spam de varios
+equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, datos faltantes, una transacción
+que se revierte, canales apagados, la jerarquía de respaldo, prioridades y un worker que muere. El resultado se
+actualiza solo. Funciona únicamente con el correo simulado.
 
-**Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el
-recorrido de cada envío. Las empresas son ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
+**Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el recorrido
+de cada envío. Las empresas son ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el
+puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
 
 El correo es simulado: cada uno queda como HTML en `outbox/`. Para enviar correos reales,
 copia `.env.example` a `.env`, completa los datos de SendGrid y repite `docker compose up -d`.
-El remitente debe estar verificado en SendGrid. Para enviar un solo correo de prueba:
+El remitente debe estar verificado en SendGrid. Para probar con correos reales:
 
 ```bash
-docker compose run --rm app python -m ejemplo.correo_real tu@correo.com
+docker compose run --rm app python -m ejemplo.correo_real tu@correo.com                  # un aviso
+docker compose run --rm app python -m ejemplo.correo_real tu@correo.com --caso equipos   # 2 equipos a la vez, llega 1
+docker compose run --rm app python -m ejemplo.correo_real tu@correo.com --caso repetido  # la misma llamada 2 veces, llega 1
 ```
 
 Otros comandos:
@@ -51,6 +55,7 @@ Otros comandos:
 docker compose run --rm app python -m pytest -q -p no:cacheprovider  # pruebas
 docker compose up -d --scale worker=3                                # más workers
 docker compose run --rm app python -m ejemplo channel email off      # apagar el correo (on lo enciende)
+docker compose run --rm app python -m ejemplo limit 1 3              # máximo 3 avisos al día por persona (0 lo quita)
 docker compose down -v                                               # borrar todo
 ```
 
@@ -91,12 +96,20 @@ central, para probar varios canales. Las rutas por categoría quedan así:
 | Celebraciones | Correo | No se envía |
 | Encuestas | Correo y Slack a la vez | Sale solo por el otro |
 | Seguridad | Correo | WhatsApp y después SMS |
+| Generales | Correo | No se envía |
 
 El respaldo se usa cuando el canal está apagado, la persona no tiene esa dirección o el envío falla de forma definitiva.
 Mientras queden reintentos, sigue en reserva. Si el aviso sale por otro canal, queda como "No requerido".
 
-Cuando no se envía, el estado dice por qué: **Omitido** es una decisión (canal apagado), **Sin dirección** es un dato que
+Cuando no se envía, el estado dice por qué: **Omitido** es una decisión (canal apagado o límite diario), **Sin dirección** es un dato que
 falta en la persona y **Fallido** es un rechazo del proveedor o 5 intentos sin éxito.
+
+### Límite diario
+
+Cada empresa puede fijar un máximo de avisos al día por persona, sumando a todos los equipos. Lo que excede queda como
+Omitido, con el motivo; no se guarda para el día siguiente. Un aviso cuenta una vez, aunque salga por dos canales o se
+reintente. Lo crítico (`limited=False` en `policy.ROUTES`) no se limita ni cuenta. En la demo, Clínica Araucaria
+permite 3 y Estudio Lenga, 1.
 
 ### Agregar un canal
 
@@ -125,6 +138,7 @@ Después, `docker compose restart worker web`.
 - **Sin duplicados al registrar:** dos llamadas con el mismo `event_key` crean una sola entrega por persona y canal.
 - **Junto con el negocio:** con `conn`, el aviso se confirma o se revierte con la entidad (`ejemplo/clima.py`).
 - **Varios workers:** no toman el mismo envío a la vez. Si uno muere, otro lo retoma a los 5 minutos.
+- **Límite diario exacto:** se cuenta de a un worker por persona, así que no se excede aunque varios envíen a la vez.
 - **Límite conocido:** si un worker muere después de que SendGrid acepta el correo y antes de anotarlo, se puede enviar dos veces.
 
 ## Diferencia con la solución final
@@ -135,5 +149,5 @@ y los workers reciben de ahí. Las definiciones, `send()`, la política y los ca
 
 ## Fuera de la PoC
 
-Límites antispam, preferencias, webhook de SendGrid e inicio de sesión para el historial.
+Preferencias de cada persona, webhook de SendGrid e inicio de sesión para el historial.
 Están diseñados en el documento. Los estados `delivered` y `bounced` ya existen en el modelo para el webhook.

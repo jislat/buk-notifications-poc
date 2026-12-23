@@ -19,7 +19,7 @@ from central import config, repository, web
 
 from . import clima
 from .casos import CASES, Result, run_case, send_as_team
-from .directorio import COMPANIES, PEOPLE
+from .directorio import COMPANIES, LIMITS, PEOPLE
 
 PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="utf-8"))
 NAV = '<nav><a href="/enviar">Simulador</a> <a href="/">Historial</a></nav>'
@@ -54,7 +54,10 @@ def render_simulator(disabled: set[str]) -> str:
         f'{f" <small>{HINTS[person.id]}</small>" if person.id in HINTS else ""}</label>'
         for person in PEOPLE.values()
     )
-    companies = "".join(f'<option value="{key}">{name}</option>' for key, name in COMPANIES.items())
+    companies = "".join(
+        f'<option value="{key}">{name}{f" (máximo {LIMITS[key]} al día)" if key in LIMITS else ""}</option>'
+        for key, name in COMPANIES.items()
+    )
     teams = "".join(
         f"""<form class="card" method="post" action="/enviar">
   <h3>{name}</h3><p>{what}. {ROUTES_TEXT[key]}</p>
@@ -207,6 +210,8 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     with repository.connect() as conn:
         clima.create_schema(conn)
+        for company, limit in LIMITS.items():
+            repository.set_daily_limit(conn, company, limit)
     logging.info("Simulador en http://localhost:%d/enviar", args.port)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 

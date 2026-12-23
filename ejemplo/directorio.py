@@ -1,7 +1,8 @@
 """Empresas y personas ficticias. En el monolito saldrían de sus tablas."""
 from central import Recipient
 
-COMPANIES = {1: "Viñedos Aurora", 2: "Transportes Cóndor", 3: "Clínica Araucaria"}
+COMPANIES = {1: "Viñedos Aurora", 2: "Transportes Cóndor", 3: "Clínica Araucaria", 4: "Estudio Lenga"}
+LIMITS = {3: 3, 4: 1}  # máximo de avisos al día por persona; las demás no tienen
 COMPANY = 1  # la que usan la demo y los casos borde
 
 

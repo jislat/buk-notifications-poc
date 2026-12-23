@@ -10,6 +10,7 @@ from ejemplo.casos import CASES, run_case, send_as_team
 from ejemplo.directorio import ana, pedro
 
 EXPECTED = {
+    "spam": {"sent": 6}, "antispam": {"sent": 4, "skipped": 2},
     "repetida": {"sent": 2, "unused": 2}, "simultaneas": {"sent": 2, "unused": 2}, "proveedor": {"failed": 1},
     "invalido": {"failed": 1, "sent": 1, "unused": 2},
     "sin-correo": {"no_address": 1, "sent": 1, "unused": 2},
