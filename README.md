@@ -93,7 +93,7 @@ central, para probar varios canales. Las rutas por categoría quedan así:
 | Seguridad | Correo | WhatsApp y después SMS |
 
 El respaldo se usa cuando el canal está apagado, la persona no tiene esa dirección o el envío falla de forma definitiva.
-Mientras queden reintentos, sigue en reserva.
+Mientras queden reintentos, sigue en reserva. Si el aviso sale por otro canal, queda como "No requerido".
 
 ### Agregar un canal
 

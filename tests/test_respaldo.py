@@ -43,8 +43,15 @@ def test_baja_por_la_jerarquia_y_se_detiene_al_enviar(conn, work):
     assert rows(conn, "SELECT channel, status, status_reason FROM deliveries ORDER BY id") == [
         ("email", "skipped", "canal apagado"),
         ("whatsapp", "sent", "reemplaza a email: canal apagado"),
-        ("sms", "standby", None),
+        ("sms", "unused", "se envió por whatsapp"),
     ]
+
+
+def test_al_enviar_por_el_primer_canal_se_cierran_los_respaldos(conn, work):
+    alert(conn, **ALL)
+    work()
+    assert rows(conn, "SELECT status FROM deliveries ORDER BY id") == [("sent",), ("unused",), ("unused",)]
+    assert rows(conn, "SELECT detail FROM delivery_events WHERE event = 'unused'") == [("se envió por email",)] * 2
 
 
 def test_no_usa_el_respaldo_mientras_queden_reintentos(conn, work):

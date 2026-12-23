@@ -21,6 +21,7 @@ STYLE = (Path(__file__).parent / "web.css").read_text(encoding="utf-8")
 
 STATUSES = {
     "standby": "En reserva",
+    "unused": "No requerido",
     "pending": "Pendiente",
     "processing": "Enviando",
     "sent": "Enviado",

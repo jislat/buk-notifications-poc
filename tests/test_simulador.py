@@ -8,13 +8,13 @@ from ejemplo.casos import CASES, run_case, send_as_team
 from ejemplo.directorio import ana, pedro
 
 EXPECTED = {
-    "repetida": {"sent": 2, "standby": 2}, "simultaneas": {"sent": 2, "standby": 2}, "proveedor": {"failed": 1},
-    "invalido": {"failed": 1, "sent": 1, "standby": 2},
-    "sin-correo": {"skipped": 1, "sent": 1, "standby": 2},
+    "repetida": {"sent": 2, "unused": 2}, "simultaneas": {"sent": 2, "unused": 2}, "proveedor": {"failed": 1},
+    "invalido": {"failed": 1, "sent": 1, "unused": 2},
+    "sin-correo": {"skipped": 1, "sent": 1, "unused": 2},
     "faltan-datos": {}, "revertir": {}, "canales": {"sent": 4},
-    "canal": {"skipped": 2, "sent": 1, "standby": 1}, "jerarquia": {"skipped": 2, "sent": 1},
-    "rechazo": {"failed": 1, "sent": 1, "standby": 1}, "solo-sms": {"skipped": 1, "sent": 1},
-    "urgente": {"sent": 301}, "worker": {"sent": 1, "standby": 2},
+    "canal": {"skipped": 2, "sent": 1, "unused": 1}, "jerarquia": {"skipped": 2, "sent": 1},
+    "rechazo": {"failed": 1, "sent": 1, "unused": 1}, "solo-sms": {"skipped": 1, "sent": 1},
+    "urgente": {"sent": 301}, "worker": {"sent": 1, "unused": 2},
 }
 
 

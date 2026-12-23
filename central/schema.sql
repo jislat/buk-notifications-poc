@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
     payload             jsonb NOT NULL,      -- contenido exacto, para auditar
     priority            smallint NOT NULL,   -- 1 alta, 5 normal, 9 baja
     status              text NOT NULL CHECK (status IN
-        ('standby', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped')),
+        ('standby', 'unused', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped')),
     status_reason       text,
     attempts            integer NOT NULL DEFAULT 0,
     last_error          text,
@@ -51,15 +51,18 @@ CREATE TABLE IF NOT EXISTS deliveries (
     fallback_order      smallint,            -- lugar en la jerarquía, si es un respaldo
     UNIQUE (notification_id, channel)
 );
--- Bases creadas antes de los canales de respaldo
+-- Bases creadas con versiones anteriores
+ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS fallback_order smallint;
 DO $$ BEGIN
-    IF NOT EXISTS (SELECT FROM information_schema.columns
-                   WHERE table_name = 'deliveries' AND column_name = 'fallback_order') THEN
+    IF NOT EXISTS (SELECT FROM pg_constraint
+                   WHERE conrelid = 'deliveries'::regclass AND conname = 'deliveries_status_check'
+                     AND pg_get_constraintdef(oid) LIKE '%unused%') THEN
         ALTER TABLE deliveries
-            ADD COLUMN fallback_order smallint,
             DROP CONSTRAINT deliveries_status_check,
             ADD CONSTRAINT deliveries_status_check CHECK (status IN
-                ('standby', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped'));
+                ('standby', 'unused', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped'));
+        UPDATE deliveries s SET status = 'unused' WHERE status = 'standby' AND EXISTS (
+            SELECT FROM deliveries d WHERE d.notification_id = s.notification_id AND d.status = 'sent');
     END IF;
 END $$;
 -- Índice parcial: la cola no recorre el historial ya terminado

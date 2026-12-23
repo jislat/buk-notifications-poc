@@ -168,6 +168,8 @@ def finish(
         )
         if updated and status in ("skipped", "failed"):
             activate_fallback(conn, delivery, detail)
+        elif updated and status == "sent":
+            close_fallbacks(conn, delivery)
     return updated
 
 
@@ -191,6 +193,21 @@ def activate_fallback(
            INSERT INTO delivery_events (delivery_id, event, detail)
            SELECT id, 'activated', %(why)s FROM next""",
         {"id": delivery.message.delivery_id, "why": f"reemplaza a {delivery.channel}: {reason}"},
+    )
+
+
+def close_fallbacks(conn: psycopg.Connection, delivery: ClaimedDelivery) -> None:
+    """La persona ya recibió el aviso: los respaldos en reserva ya no se requieren."""
+    conn.execute(
+        """WITH closed AS (
+               UPDATE deliveries s SET status = 'unused', status_reason = %(why)s
+               FROM deliveries d
+               WHERE d.id = %(id)s AND s.notification_id = d.notification_id AND s.status = 'standby'
+               RETURNING s.id
+           )
+           INSERT INTO delivery_events (delivery_id, event, detail)
+           SELECT id, 'unused', %(why)s FROM closed""",
+        {"id": delivery.message.delivery_id, "why": f"se envió por {delivery.channel}"},
     )
 
 

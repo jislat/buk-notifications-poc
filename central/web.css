@@ -10,13 +10,13 @@ input { width: 120px; }
 button { padding: 0 18px; border-color: #1f4e8c; background: #1f4e8c; color: #fff; cursor: pointer; }
 .count, small, time { color: #52616f; font-size: 13px; }
 details { margin-bottom: 8px; border: 1px solid #dde3ea; border-radius: 8px; background: #fff; }
-summary { display: grid; grid-template-columns: 130px 210px 1fr 100px; gap: 16px; align-items: center;
+summary { display: grid; grid-template-columns: 130px 210px 1fr 110px; gap: 16px; align-items: center;
   padding: 12px 16px; cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 summary:hover { background: #f8fafc; }
 :focus-visible { outline: 2px solid #1f4e8c; outline-offset: 2px; }
 small { display: block; overflow-wrap: anywhere; }
-.status { justify-self: end; padding: 3px 10px; border-radius: 99px; font-size: 13px;
+.status { justify-self: end; white-space: nowrap; padding: 3px 10px; border-radius: 99px; font-size: 13px;
   background: #e6ebf1; color: #3b4a59; }
 .sent, .delivered { background: #dcf3e4; color: #14612f; }
 .failed, .bounced { background: #fbe0de; color: #942018; }
