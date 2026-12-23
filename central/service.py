@@ -42,7 +42,8 @@ def enqueue(
             conn, people[0].company_id, notification.key, source, triggered_by, data
         )
         created = repository.insert_notifications(
-            conn, request_id, [(r.id, rendered[r.id][1]) for r in people]
+            conn, request_id, [(r.id, rendered[r.id][1]) for r in people],
+            limited=policy.route_for(notification.category).limited,
         )
         rows = [
             repository.NewDelivery(

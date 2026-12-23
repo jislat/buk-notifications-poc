@@ -34,4 +34,5 @@ for channel in (
     CHANNELS[channel.key] = channel
 
 ROUTES["survey"] = Route(("email", "slack"))  # por los dos a la vez
-ROUTES["security"] = Route(("email",), fallback=("whatsapp", "sms"))  # jerarquía
+ROUTES["security"] = Route(("email",), fallback=("whatsapp", "sms"), limited=False)  # jerarquía
+ROUTES["general"] = Route(("email",))

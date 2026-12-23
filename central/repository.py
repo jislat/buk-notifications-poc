@@ -56,19 +56,19 @@ def insert_request(
 
 
 def insert_notifications(
-    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]]
+    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], limited: bool
 ) -> dict[int, int]:
     """Inserta una por persona y omite las repetidas. Devuelve {recipient_id: id}."""
     rows = conn.execute(
-        """INSERT INTO notifications (request_id, company_id, type_key, recipient_id, event_key)
-           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key
+        """INSERT INTO notifications (request_id, company_id, type_key, recipient_id, event_key, limited)
+           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key, %s
            FROM notification_requests r,
                 unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)
            WHERE r.id = %s
            ORDER BY p.recipient_id
            ON CONFLICT DO NOTHING
            RETURNING recipient_id, id""",
-        ([p[0] for p in people], [p[1] for p in people], request_id),
+        (limited, [p[0] for p in people], [p[1] for p in people], request_id),
     ).fetchall()
     return dict(rows)
 
@@ -126,6 +126,41 @@ def claim(conn: psycopg.Connection, limit: int) -> list[ClaimedDelivery]:
         ClaimedDelivery(channel, attempts, Message(id_, address, Content(**payload)))
         for id_, channel, address, payload, attempts, _ in rows
     ]
+
+
+def over_daily_limit(conn: psycopg.Connection, delivery_id: int) -> int | None:
+    """Ocupa un cupo del día para el aviso. Devuelve el límite si ya no quedan.
+
+    Cuenta avisos, no entregas: el segundo canal, el respaldo y los reintentos
+    de un mismo aviso usan el cupo que ya tiene.
+    """
+    row = conn.execute(
+        """SELECT n.id, n.company_id, n.recipient_id, s.global_daily_limit, s.timezone
+           FROM deliveries d
+           JOIN notifications n ON n.id = d.notification_id
+           JOIN company_settings s ON s.company_id = n.company_id
+           WHERE d.id = %s AND n.limited AND n.counted_at IS NULL
+             AND s.global_daily_limit IS NOT NULL""",
+        (delivery_id,),
+    ).fetchone()
+    if not row:
+        return None
+    id_, company_id, recipient_id, limit, timezone = row
+    with conn.transaction():
+        # Un worker a la vez por persona: si dos contaran juntos, ambos creerían tener el último cupo
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"{company_id}:{recipient_id}",)
+        )
+        allowed = conn.execute(
+            """UPDATE notifications SET counted_at = COALESCE(counted_at, now())
+               WHERE id = %s AND (counted_at IS NOT NULL OR (
+                   SELECT count(*) FROM notifications
+                   WHERE company_id = %s AND recipient_id = %s
+                     AND counted_at >= date_trunc('day', now(), %s)
+               ) < %s)""",
+            (id_, company_id, recipient_id, timezone, limit),
+        ).rowcount == 1
+    return None if allowed else limit
 
 
 def finish(
@@ -222,6 +257,17 @@ def set_channel(conn: psycopg.Connection, key: str, enabled: bool) -> None:
         """INSERT INTO channels (key, enabled) VALUES (%s, %s)
            ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled""",
         (key, enabled),
+    )
+
+
+# --- Empresas ------------------------------------------------------------
+
+def set_daily_limit(conn: psycopg.Connection, company_id: int, limit: int | None) -> None:
+    """Máximo de avisos no críticos por persona al día. Con None, sin límite."""
+    conn.execute(
+        """INSERT INTO company_settings (company_id, global_daily_limit) VALUES (%s, %s)
+           ON CONFLICT (company_id) DO UPDATE SET global_daily_limit = EXCLUDED.global_daily_limit""",
+        (company_id, limit),
     )
 
 

@@ -4,6 +4,13 @@ CREATE TABLE IF NOT EXISTS channels (
     enabled boolean NOT NULL
 );
 
+-- Reglas por empresa. Sin fila, no hay límite
+CREATE TABLE IF NOT EXISTS company_settings (
+    company_id         bigint PRIMARY KEY,
+    global_daily_limit integer CHECK (global_daily_limit > 0),  -- avisos por persona, de todos los equipos
+    timezone           text NOT NULL DEFAULT 'America/Santiago'  -- define cuándo empieza el día
+);
+
 -- Una fila por llamada a send()
 CREATE TABLE IF NOT EXISTS notification_requests (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -24,6 +31,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     recipient_id bigint NOT NULL,
     event_key    text NOT NULL,
     created_at   timestamptz NOT NULL DEFAULT now(),
+    limited      boolean NOT NULL DEFAULT true,  -- falso si es crítica: no cuenta para el límite diario
+    counted_at   timestamptz,                    -- cuándo ocupó un cupo del día
     -- Evita duplicados aunque send() se llame dos veces
     UNIQUE (company_id, type_key, recipient_id, event_key)
 );
@@ -53,6 +62,9 @@ CREATE TABLE IF NOT EXISTS deliveries (
     UNIQUE (notification_id, channel)
 );
 -- Bases creadas con versiones anteriores
+ALTER TABLE notifications
+    ADD COLUMN IF NOT EXISTS limited boolean NOT NULL DEFAULT true,
+    ADD COLUMN IF NOT EXISTS counted_at timestamptz;
 ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS fallback_order smallint;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_constraint

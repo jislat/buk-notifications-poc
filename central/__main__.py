@@ -1,4 +1,4 @@
-"""Consola: python -m central init-db | worker | history | channel | web"""
+"""Consola: python -m central init-db | worker | history | channel | limit | web"""
 import argparse
 import logging
 
@@ -32,6 +32,9 @@ def main() -> None:
     channel_parser = commands.add_parser("channel", help="enciende o apaga un canal")
     channel_parser.add_argument("key", choices=sorted(CHANNELS))
     channel_parser.add_argument("state", choices=["on", "off"])
+    limit_parser = commands.add_parser("limit", help="máximo de avisos al día por persona")
+    limit_parser.add_argument("company_id", type=int)
+    limit_parser.add_argument("maximum", type=int, help="0 quita el límite")
     web_parser = commands.add_parser("web", help="historial en el navegador")
     web_parser.add_argument("--host", default="127.0.0.1")
     web_parser.add_argument("--port", type=int, default=8000)
@@ -48,6 +51,10 @@ def main() -> None:
         with repository.connect() as conn:
             repository.set_channel(conn, args.key, args.state == "on")
         print(f"Canal {args.key}: {'encendido' if args.state == 'on' else 'apagado'}")
+    elif args.command == "limit":
+        with repository.connect() as conn:
+            repository.set_daily_limit(conn, args.company_id, args.maximum or None)
+        print(f"Empresa {args.company_id}: {args.maximum or 'sin límite'}")
     elif args.command == "web":
         web.run(args.host, args.port)
     else:

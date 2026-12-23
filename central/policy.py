@@ -13,6 +13,7 @@ from .definition import REGISTRY, DefinitionError
 class Route:
     channels: tuple[str, ...]  # se usan todos a la vez
     fallback: tuple[str, ...] = ()  # en orden, uno por cada canal que no se pudo usar
+    limited: bool = True  # falso en lo crítico: no lo frena el límite diario
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ class Plan:
 ROUTES: dict[str, Route] = {
     "celebration": Route(("email",)),
     "survey": Route(("email",)),
-    "security": Route(("email",)),
+    "security": Route(("email",), limited=False),
 }
 
 
@@ -62,7 +63,8 @@ def plan(category: str, addresses: Mapping[str, str]) -> list[Plan]:
 def block_reason(channel: str, disabled: set[str]) -> str | None:
     """Motivo para no enviar, revisado justo antes de cada envío.
 
-    Aquí irían también las preferencias y los límites diarios (parte 2).
+    Aquí irían también las preferencias. El límite diario necesita contar en la
+    base, así que está en `repository.over_daily_limit`.
     """
     if channel in disabled:
         return "canal apagado"

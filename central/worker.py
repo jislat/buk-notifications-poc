@@ -54,6 +54,8 @@ def run_once(conn: psycopg.Connection, pool: ThreadPoolExecutor) -> int:
         elif delivery.attempts > config.MAX_ATTEMPTS:
             # Quedó abandonada tantas veces que probablemente hace caer al worker
             repository.finish(conn, delivery, "failed", detail="abandonada demasiadas veces")
+        elif limit := repository.over_daily_limit(conn, delivery.message.delivery_id):
+            repository.finish(conn, delivery, "skipped", detail=f"límite diario: máximo {limit} por persona")
         else:
             futures[pool.submit(deliver, delivery)] = delivery
     for future in as_completed(futures):
