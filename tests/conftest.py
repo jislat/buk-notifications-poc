@@ -1,6 +1,27 @@
-import pytest
+import os
 
-from central.definition import REGISTRY
+# Base aparte: las pruebas borran las tablas
+os.environ["DATABASE_URL"] = os.getenv(
+    "TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/central_test"
+)
+os.environ["OUTBOX_DIR"] = ""
+os.environ["EMAIL_PROVIDER"] = "fake"
+
+import psycopg  # noqa: E402
+import pytest  # noqa: E402
+
+from central import config, repository  # noqa: E402
+from central.definition import REGISTRY  # noqa: E402
+from ejemplo import clima  # noqa: E402
+
+
+@pytest.fixture
+def conn():
+    with psycopg.connect(config.DATABASE_URL, autocommit=True) as connection:
+        repository.create_schema(connection)
+        clima.create_schema(connection)
+        connection.execute("TRUNCATE notification_requests, surveys RESTART IDENTITY CASCADE")
+        yield connection
 
 
 @pytest.fixture(autouse=True)

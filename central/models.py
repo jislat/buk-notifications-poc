@@ -33,3 +33,12 @@ class SendResult:
     provider_message_id: str | None = None
     error: str | None = None
     retryable: bool = False
+
+
+@dataclass(frozen=True)
+class SendSummary:
+    """Lo que devuelve send(): qué se registró, no qué se entregó."""
+    request_id: int
+    created: int
+    duplicates: int
+    skipped: int
