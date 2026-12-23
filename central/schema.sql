@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
     payload             jsonb NOT NULL,      -- contenido exacto, para auditar
     priority            smallint NOT NULL,   -- 1 alta, 5 normal, 9 baja
     status              text NOT NULL CHECK (status IN
-        ('pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped')),
+        ('standby', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped')),
     status_reason       text,
     attempts            integer NOT NULL DEFAULT 0,
     last_error          text,
@@ -48,8 +48,20 @@ CREATE TABLE IF NOT EXISTS deliveries (
     locked_until        timestamptz,
     sent_at             timestamptz,
     provider_message_id text,
+    fallback_order      smallint,            -- lugar en la jerarquía, si es un respaldo
     UNIQUE (notification_id, channel)
 );
+-- Bases creadas antes de los canales de respaldo
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM information_schema.columns
+                   WHERE table_name = 'deliveries' AND column_name = 'fallback_order') THEN
+        ALTER TABLE deliveries
+            ADD COLUMN fallback_order smallint,
+            DROP CONSTRAINT deliveries_status_check,
+            ADD CONSTRAINT deliveries_status_check CHECK (status IN
+                ('standby', 'pending', 'processing', 'sent', 'delivered', 'bounced', 'failed', 'skipped'));
+    END IF;
+END $$;
 -- Índice parcial: la cola no recorre el historial ya terminado
 CREATE INDEX IF NOT EXISTS deliveries_queue
     ON deliveries (priority, id) WHERE status IN ('pending', 'processing');

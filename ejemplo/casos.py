@@ -12,7 +12,8 @@ from central.definition import MissingVariables
 from central.models import SendSummary
 
 from . import clima, personas, seguridad
-from .directorio import COMPANY, ana, luisa, mario, pedro, sofia
+from .canales import CHANNELS
+from .directorio import ana, carla, diego, luisa, mario, pedro, person, sofia
 
 
 @dataclass
@@ -122,17 +123,39 @@ def business_rollback(conn: psycopg.Connection, result: Result) -> None:
 
 def channel_off(conn: psycopg.Connection, result: Result) -> None:
     repository.set_channel(conn, "email", False)
-    result.lines.append("Correo apagado. Enciéndelo de nuevo desde el simulador.")
+    result.lines.append("Correo apagado. Queda así hasta que lo enciendas o pruebes otro caso.")
     result.add("send()", seguridad.alert_new_login([ana, pedro], "Bogotá", login_id(), conn))
 
 
-def urgent_first(conn: psycopg.Connection, result: Result) -> None:
-    crowd = [Recipient(1000 + i, COMPANY, f"Persona {i}", {"email": f"p{i}@example.com"}) for i in range(300)]
-    with conn.transaction():  # el worker ve todo a la vez
-        survey_id = clima.create_survey(conn, "Encuesta masiva", "2026-12-31", crowd, "jefa@example.com")
-        result.lines.append("Primero se encolaron 300 encuestas de prioridad normal")
-        result.add("Después, la alerta", seguridad.alert_new_login([ana], "Madrid", login_id(), conn))
+def several_channels(conn: psycopg.Connection, result: Result) -> None:
+    survey_id = clima.create_survey(conn, "Clima 2026", "2026-12-31", [ana, pedro], "jefa@example.com")
     result.request_ids.append(survey_request(conn, survey_id))
+    result.lines.append("El equipo Clima solo llamó a send(): no eligió los canales")
+
+
+def hierarchy(conn: psycopg.Connection, result: Result) -> None:
+    for channel in ("email", "whatsapp"):
+        repository.set_channel(conn, channel, False)
+    result.lines.append("Correo y WhatsApp apagados. Quedan así hasta que los enciendas o pruebes otro caso.")
+    result.add("send()", seguridad.alert_new_login([ana], "Bogotá", login_id(), conn))
+
+
+def fallback_after_rejection(conn: psycopg.Connection, result: Result) -> None:
+    result.add("send()", seguridad.alert_new_login([carla], "Montevideo", login_id(), conn))
+
+
+def fallback_without_address(conn: psycopg.Connection, result: Result) -> None:
+    result.add("send()", seguridad.alert_new_login([diego], "Asunción", login_id(), conn))
+
+
+def urgent_first(conn: psycopg.Connection, result: Result) -> None:
+    first = uuid.uuid4().int % 10**12 + 1000  # personas nuevas en cada prueba
+    crowd = [person(first + i, f"Persona {i}", email=f"p{i}@example.com") for i in range(300)]
+    with conn.transaction():  # el worker ve todo a la vez
+        birthdays = personas.BirthNotification.send(crowd, {"year": 2026}, source="personas", conn=conn)
+        result.add("Primero, 300 cumpleaños", birthdays)
+        result.add("Después, la alerta", seguridad.alert_new_login([pedro], "Madrid", login_id(), conn))
+    result.request_ids.reverse()  # la alerta es la que se muestra
 
 
 def dead_worker(conn: psycopg.Connection, result: Result) -> None:
@@ -142,14 +165,15 @@ def dead_worker(conn: psycopg.Connection, result: Result) -> None:
         conn.execute(
             """UPDATE deliveries SET status = 'processing', attempts = 1,
                       locked_until = now() + interval '8 seconds'
-               WHERE notification_id IN (SELECT id FROM notifications WHERE request_id = %s)""",
+               WHERE status = 'pending'
+                 AND notification_id IN (SELECT id FROM notifications WHERE request_id = %s)""",
             (summary.request_id,),
         )
         conn.execute(
             """INSERT INTO delivery_events (delivery_id, event, detail)
                SELECT d.id, 'processing', 'simulado: el worker la tomó y murió'
                FROM deliveries d JOIN notifications n ON n.id = d.notification_id
-               WHERE n.request_id = %s""",
+               WHERE n.request_id = %s AND d.status = 'processing'""",
             (summary.request_id,),
         )
     result.add("send()", summary)
@@ -171,9 +195,19 @@ CASES: dict[str, Case] = {
         "send() avisa qué falta y no guarda nada.", missing_data),
     "revertir": Case("El negocio falla después de notificar",
         "Se revierten la encuesta y sus avisos. Los totales quedan como antes.", business_rollback),
+    "canales": Case("Varios canales a la vez",
+        "Cada persona recibe la encuesta por correo y por Slack: una notificación, dos envíos.",
+        several_channels),
     "canal": Case("Apagar el correo",
-        "Los envíos quedan omitidos, sin reiniciar el worker.", channel_off),
-    "urgente": Case("Un aviso crítico tras 300 normales",
+        "La alerta de Ana sale por WhatsApp, su respaldo. La de Pedro se omite: no tiene otro canal.",
+        channel_off),
+    "jerarquia": Case("Apagar el correo y WhatsApp",
+        "La alerta baja por la jerarquía: correo, WhatsApp y finalmente SMS.", hierarchy),
+    "rechazo": Case("Correo inválido con respaldo",
+        "El correo de Carla se rechaza y su alerta sale por WhatsApp.", fallback_after_rejection),
+    "solo-sms": Case("Persona que solo tiene SMS",
+        "La alerta de Diego sale directo por SMS, el primer respaldo que tiene.", fallback_without_address),
+    "urgente": Case("Un aviso crítico tras 300 cumpleaños",
         "La alerta sale en el primer lote, aunque se encoló al final.", urgent_first),
     "worker": Case("Un worker muere a medio camino",
         "Otro retoma el envío al vencer el plazo. Aquí son 8 segundos; lo normal son 5 minutos.", dead_worker),
@@ -184,7 +218,8 @@ def run_case(key: str) -> Result:
     case = CASES[key]
     result = Result(case.title, case.expected)
     with psycopg.connect(repository.config.DATABASE_URL, autocommit=True) as conn:
-        repository.set_channel(conn, "email", True)  # cada caso parte con el correo encendido
+        for channel in CHANNELS:  # cada caso parte con todos los canales encendidos
+            repository.set_channel(conn, channel, True)
         case.run(conn, result)
     return result
 

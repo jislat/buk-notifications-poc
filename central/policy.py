@@ -1,21 +1,62 @@
-"""Reglas de envío: qué canales usa cada categoría.
+"""Reglas de envío: por dónde sale cada categoría y qué pasa si no se puede.
 
 En la solución final viven en tablas. Aquí son configuración en código.
 """
+from collections.abc import Mapping
+from dataclasses import dataclass
+
 from .channels import CHANNELS
 from .definition import REGISTRY, DefinitionError
 
-CATEGORY_CHANNELS: dict[str, tuple[str, ...]] = {
-    "celebration": ("email",),
-    "survey": ("email",),
-    "security": ("email",),
+
+@dataclass(frozen=True)
+class Route:
+    channels: tuple[str, ...]  # se usan todos a la vez
+    fallback: tuple[str, ...] = ()  # en orden, uno por cada canal que no se pudo usar
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Una entrega por crear: por qué canal y en qué estado parte."""
+    channel: str
+    address: str | None
+    status: str  # pending, standby (respaldo en reserva) o skipped
+    reason: str | None = None
+    fallback_order: int | None = None
+
+
+ROUTES: dict[str, Route] = {
+    "celebration": Route(("email",)),
+    "survey": Route(("email",)),
+    "security": Route(("email",)),
 }
 
 
-def channels_for(category: str) -> tuple[str, ...]:
-    if category not in CATEGORY_CHANNELS:
+def route_for(category: str) -> Route:
+    if category not in ROUTES or not ROUTES[category].channels:
         raise DefinitionError(f"La categoría {category!r} no tiene canales")
-    return CATEGORY_CHANNELS[category]
+    return ROUTES[category]
+
+
+def plan(category: str, addresses: Mapping[str, str]) -> list[Plan]:
+    """Canales para una persona, según las direcciones que tiene."""
+    route = route_for(category)
+    plans, missing = [], []
+    for channel in route.channels:
+        if channel in addresses:
+            plans.append(Plan(channel, addresses[channel], "pending"))
+        else:
+            plans.append(Plan(channel, None, "skipped", "sin dirección para el canal"))
+            missing.append(channel)
+    for order, channel in enumerate(route.fallback, 1):
+        if channel not in addresses:
+            continue
+        if missing:  # reemplaza de inmediato al canal sin dirección
+            reason = f"reemplaza a {missing.pop(0)}: sin dirección"
+            plans.append(Plan(channel, addresses[channel], "pending", reason, order))
+        else:
+            plans.append(Plan(channel, addresses[channel], "standby", None, order))
+    return plans
 
 
 def block_reason(channel: str, disabled: set[str]) -> str | None:
@@ -31,6 +72,7 @@ def block_reason(channel: str, disabled: set[str]) -> str | None:
 def validate() -> None:
     """Se ejecuta al iniciar: ninguna notificación puede quedar sin canal."""
     for notification in REGISTRY.values():
-        for channel in channels_for(notification.category):
+        route = route_for(notification.category)
+        for channel in route.channels + route.fallback:
             if channel not in CHANNELS:
                 raise DefinitionError(f"{notification.category}: el canal {channel!r} no existe")

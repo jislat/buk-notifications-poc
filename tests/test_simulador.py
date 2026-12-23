@@ -8,10 +8,13 @@ from ejemplo.casos import CASES, run_case, send_as_team
 from ejemplo.directorio import ana, pedro
 
 EXPECTED = {
-    "repetida": {"sent": 2}, "simultaneas": {"sent": 2}, "proveedor": {"failed": 1},
-    "invalido": {"failed": 1, "sent": 1}, "sin-correo": {"skipped": 1, "sent": 1},
-    "faltan-datos": {}, "revertir": {}, "canal": {"skipped": 2},
-    "urgente": {"sent": 301}, "worker": {"sent": 1},
+    "repetida": {"sent": 2, "standby": 2}, "simultaneas": {"sent": 2, "standby": 2}, "proveedor": {"failed": 1},
+    "invalido": {"failed": 1, "sent": 1, "standby": 2},
+    "sin-correo": {"skipped": 1, "sent": 1, "standby": 2},
+    "faltan-datos": {}, "revertir": {}, "canales": {"sent": 4},
+    "canal": {"skipped": 2, "sent": 1, "standby": 1}, "jerarquia": {"skipped": 2, "sent": 1},
+    "rechazo": {"failed": 1, "sent": 1, "standby": 1}, "solo-sms": {"skipped": 1, "sent": 1},
+    "urgente": {"sent": 301}, "worker": {"sent": 1, "standby": 2},
 }
 
 
@@ -23,7 +26,8 @@ def test_caso_termina_como_promete(conn, work, monkeypatch, key):
     conn.execute("UPDATE deliveries SET locked_until = now() - interval '1 second'")  # vence el plazo
     while work():
         pass
-    assert dict(rows(conn, "SELECT status, count(*) FROM deliveries GROUP BY 1")) == EXPECTED[key]
+    assert dict(rows(conn, """SELECT status, count(*) FROM deliveries d JOIN notifications n
+                             ON n.id = d.notification_id GROUP BY 1""")) == EXPECTED[key]
     page = simulador.render_result(conn, result)
     assert "Actualizando" not in page
     assert result.expected in page
@@ -37,9 +41,11 @@ def test_el_aviso_critico_sale_en_el_primer_lote(conn, work):
     assert "Actualizando" in simulador.render_result(conn, result)
 
 
-@pytest.mark.parametrize("team, text", [("personas", "2026"), ("clima", "Clima"), ("seguridad", "Lima")])
-def test_cada_equipo_envia(conn, work, team, text):
+@pytest.mark.parametrize("team, text, count", [
+    ("personas", "2026", 2), ("clima", "Clima", 4), ("seguridad", "Lima", 2),
+])
+def test_cada_equipo_envia(conn, work, team, text, count):
     result = send_as_team(team, [ana, pedro], text)
     work()
     sent = repository.history(conn, 1, status="sent", request_ids=result.request_ids)
-    assert {row["source"] for row in sent} == {team} and len(sent) == 2
+    assert {row["source"] for row in sent} == {team} and len(sent) == count

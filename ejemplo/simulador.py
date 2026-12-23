@@ -32,12 +32,21 @@ TEAMS = {
     "seguridad": ("Seguridad", "Alerta de inicio de sesión", "Ciudad", "text", "Santiago",
                   "Prioridad alta: sale antes que el resto."),
 }
-HINTS = {3: "proveedor caído", 4: "correo inválido", 5: "sin correo"}
+HINTS = {
+    1: "todos los canales", 2: "correo y Slack", 3: "proveedor caído", 4: "correo inválido",
+    5: "sin direcciones", 6: "correo inválido, WhatsApp y SMS", 7: "solo SMS",
+}
+CHANNEL_NAMES = {"email": "Correo", "slack": "Slack", "whatsapp": "WhatsApp", "sms": "SMS"}
+ROUTES_TEXT = {
+    "personas": "Sale por correo.",
+    "clima": "Sale por correo y Slack a la vez.",
+    "seguridad": "Sale por correo. Si no se puede: WhatsApp y después SMS.",
+}
 
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
 
 
-def render_simulator(disabled: bool) -> str:
+def render_simulator(disabled: set[str]) -> str:
     people = "".join(
         f'<label class="check"><input type="checkbox" name="person" value="{person.id}"'
         f'{" checked" if person.id <= 2 else ""}> {person.first_name}'
@@ -46,7 +55,7 @@ def render_simulator(disabled: bool) -> str:
     )
     teams = "".join(
         f"""<form class="card" method="post" action="/enviar">
-  <h3>{name}</h3><p>{what}</p>
+  <h3>{name}</h3><p>{what}. {ROUTES_TEXT[key]}</p>
   <input type="hidden" name="team" value="{key}">
   <label>{label} <input name="text" type="{kind}" value="{value}" required maxlength="80"></label>
   <fieldset><legend>Destinatarios</legend>{people}</fieldset>
@@ -61,12 +70,16 @@ def render_simulator(disabled: bool) -> str:
 </form>"""
         for key, case in CASES.items()
     )
-    channel = f"""<form class="channel" method="post" action="/enviar">
-  <span class="status {'failed' if disabled else 'sent'}">Correo {'apagado' if disabled else 'encendido'}</span>
-  <button name="channel" value="{'on' if disabled else 'off'}">{'Encender' if disabled else 'Apagar'}</button>
+    switches = "".join(
+        f"""<form class="channel" method="post" action="/enviar">
+  <input type="hidden" name="channel" value="{key}">
+  <span class="status {'failed' if key in disabled else 'sent'}">{name} {'apagado' if key in disabled else 'encendido'}</span>
+  <button name="state" value="{'on' if key in disabled else 'off'}">{'Encender' if key in disabled else 'Apagar'}</button>
 </form>"""
+        for key, name in CHANNEL_NAMES.items()
+    )
     content = (
-        f"<h1>Simulador de envíos</h1>{channel}"
+        f'<h1>Simulador de envíos</h1><div class="switches">{switches}</div>'
         f'<h2>Enviar como un equipo</h2><div class="grid">{teams}</div>'
         f'<h2>Casos borde</h2><div class="grid">{cases}</div>'
     )
@@ -128,7 +141,7 @@ class Handler(web.Handler):
         url = urlsplit(self.path)
         if url.path == "/enviar":
             with repository.connect() as conn:
-                return self.respond(200, render_simulator("email" in repository.disabled_channels(conn)))
+                return self.respond(200, render_simulator(repository.disabled_channels(conn)))
         if url.path == "/resultado":
             result = RESULTS.get(url.query)
             if not result:
@@ -147,9 +160,9 @@ class Handler(web.Handler):
         if config.EMAIL_PROVIDER != "fake":
             return self.respond(409, "El simulador solo funciona con EMAIL_PROVIDER=fake, "
                                      "para no enviar correos reales a direcciones de ejemplo")
-        if form.get("channel", [""])[0] in ("on", "off"):
+        if form.get("channel", [""])[0] in CHANNEL_NAMES:
             with repository.connect() as conn:
-                repository.set_channel(conn, "email", form["channel"][0] == "on")
+                repository.set_channel(conn, form["channel"][0], form.get("state") == ["on"])
             return self.redirect("/enviar")
         try:
             if "case" in form:

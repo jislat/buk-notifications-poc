@@ -11,13 +11,13 @@ from psycopg.types.json import Jsonb
 
 from . import config
 from .models import Content, Message
+from .policy import Plan
 
 
 @dataclass(frozen=True)
 class NewDelivery:
     notification_id: int
-    channel: str
-    address: str | None
+    plan: Plan
     content: Content
     priority: int
 
@@ -77,12 +77,10 @@ def insert_deliveries(conn: psycopg.Connection, rows: Sequence[NewDelivery]) -> 
     conn.execute(
         """WITH created AS (
                INSERT INTO deliveries
-                   (notification_id, channel, address, payload, priority, status, status_reason)
-               SELECT d.notification_id, d.channel, d.address, d.payload, d.priority,
-                      CASE WHEN d.address IS NULL THEN 'skipped' ELSE 'pending' END,
-                      CASE WHEN d.address IS NULL THEN 'sin dirección para el canal' END
-               FROM unnest(%s::bigint[], %s::text[], %s::text[], %s::jsonb[], %s::smallint[])
-                    AS d(notification_id, channel, address, payload, priority)
+                   (notification_id, channel, address, payload, priority, status, status_reason,
+                    fallback_order)
+               SELECT * FROM unnest(%s::bigint[], %s::text[], %s::text[], %s::jsonb[], %s::smallint[],
+                                    %s::text[], %s::text[], %s::smallint[])
                RETURNING id, status, status_reason
            )
            INSERT INTO delivery_events (delivery_id, event, detail)
@@ -90,10 +88,13 @@ def insert_deliveries(conn: psycopg.Connection, rows: Sequence[NewDelivery]) -> 
            FROM created""",
         (
             [r.notification_id for r in rows],
-            [r.channel for r in rows],
-            [r.address for r in rows],
+            [r.plan.channel for r in rows],
+            [r.plan.address for r in rows],
             [Jsonb({"title": r.content.title, "body": r.content.body}) for r in rows],
             [r.priority for r in rows],
+            [r.plan.status for r in rows],
+            [r.plan.reason for r in rows],
+            [r.plan.fallback_order for r in rows],
         ),
     )
 
@@ -145,7 +146,8 @@ def finish(
         updated = conn.execute(
             """UPDATE deliveries SET
                    status = %(status)s::text,
-                   status_reason = CASE WHEN %(status)s::text = 'skipped' THEN %(detail)s::text END,
+                   status_reason = CASE WHEN %(status)s::text = 'skipped'
+                                        THEN %(detail)s::text ELSE status_reason END,
                    last_error = CASE WHEN %(status)s::text IN ('pending', 'failed')
                                      THEN %(detail)s::text ELSE last_error END,
                    provider_message_id = COALESCE(%(provider)s::text, provider_message_id),
@@ -164,7 +166,32 @@ def finish(
             "INSERT INTO delivery_events (delivery_id, event, detail) VALUES (%s, %s, %s)",
             (delivery.message.delivery_id, event if updated else f"late_{event}", detail),
         )
+        if updated and status in ("skipped", "failed"):
+            activate_fallback(conn, delivery, detail)
     return updated
+
+
+def activate_fallback(
+    conn: psycopg.Connection, delivery: ClaimedDelivery, reason: str | None
+) -> None:
+    """Pone en cola el siguiente respaldo de la persona, si le queda alguno."""
+    conn.execute(
+        """WITH next AS (
+               UPDATE deliveries SET status = 'pending', next_attempt_at = now(), status_reason = %(why)s
+               WHERE id = (
+                   SELECT s.id FROM deliveries s
+                   JOIN deliveries d ON d.notification_id = s.notification_id
+                   WHERE d.id = %(id)s AND s.status = 'standby'
+                   ORDER BY s.fallback_order
+                   LIMIT 1
+                   FOR UPDATE OF s SKIP LOCKED
+               )
+               RETURNING id
+           )
+           INSERT INTO delivery_events (delivery_id, event, detail)
+           SELECT id, 'activated', %(why)s FROM next""",
+        {"id": delivery.message.delivery_id, "why": f"reemplaza a {delivery.channel}: {reason}"},
+    )
 
 
 # --- Canales -------------------------------------------------------------

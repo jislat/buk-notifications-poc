@@ -79,19 +79,19 @@ def test_lo_urgente_sale_primero(conn):
 def test_agregar_un_canal_no_cambia_la_definicion(conn, work, monkeypatch):
     received = []
 
-    class SlackChannel:
-        key = "slack"
+    class TeamsChannel:
+        key = "teams"
 
         def send(self, message):
             received.append((message.address, message.content.title))
             return SendResult(ok=True)
 
-    monkeypatch.setitem(CHANNELS, "slack", SlackChannel())
-    monkeypatch.setitem(policy.CATEGORY_CHANNELS, "celebration", ("email", "slack"))
-    person = Recipient(1, 1, "Ana", {"email": "ana@example.com", "slack": "U012ANA"})
+    monkeypatch.setitem(CHANNELS, "teams", TeamsChannel())
+    monkeypatch.setitem(policy.ROUTES, "celebration", policy.Route(("email", "teams")))
+    person = Recipient(1, 1, "Ana", {"email": "ana@example.com", "teams": "ana"})
     BirthNotification.send([person], YEAR, conn=conn)
     work()
-    assert received == [("U012ANA", "¡Feliz cumpleaños, Ana!")]
+    assert received == [("ana", "¡Feliz cumpleaños, Ana!")]
     assert rows(conn, "SELECT channel, status FROM deliveries ORDER BY channel") == [
-        ("email", "sent"), ("slack", "sent")
+        ("email", "sent"), ("teams", "sent")
     ]

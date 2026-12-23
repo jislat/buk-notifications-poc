@@ -34,7 +34,7 @@ def enqueue(
 
     # Se arma todo antes de escribir: si faltan datos, no se guarda nada
     rendered = {r.id: notification.render(r, data) for r in people}
-    channels = policy.channels_for(notification.category)
+    plans = {r.id: policy.plan(notification.category, r.addresses) for r in people}
 
     # Si ya hay una transacción abierta, esto es un savepoint dentro de ella
     with conn.transaction():
@@ -47,13 +47,12 @@ def enqueue(
         rows = [
             repository.NewDelivery(
                 notification_id=created[r.id],
-                channel=channel,
-                address=r.addresses.get(channel),
+                plan=plan,
                 content=rendered[r.id][0],
                 priority=PRIORITIES[notification.priority],
             )
             for r in people if r.id in created
-            for channel in channels
+            for plan in plans[r.id]
         ]
         repository.insert_deliveries(conn, rows)
 
@@ -61,5 +60,5 @@ def enqueue(
         request_id=request_id,
         created=len(created),
         duplicates=len(people) - len(created),
-        skipped=sum(row.address is None for row in rows),
+        skipped=sum(row.plan.status == "skipped" for row in rows),
     )

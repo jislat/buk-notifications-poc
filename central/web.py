@@ -20,6 +20,7 @@ PAGE = Template((Path(__file__).parent / "web.html").read_text(encoding="utf-8")
 STYLE = (Path(__file__).parent / "web.css").read_text(encoding="utf-8")
 
 STATUSES = {
+    "standby": "En reserva",
     "pending": "Pendiente",
     "processing": "Enviando",
     "sent": "Enviado",
@@ -31,6 +32,7 @@ STATUSES = {
 EVENTS = {
     **STATUSES,
     "queued": "En cola",
+    "activated": "Se activa como respaldo",
     "retry_scheduled": "Error temporal, se reintentará",
 }
 
@@ -39,7 +41,7 @@ def render_row(row: Mapping[str, Any], opened: bool = False) -> str:
     """Todo dato se escapa: el contenido viene de otros equipos y de usuarios."""
     text = {key: escape(str(value)) for key, value in row.items() if value is not None}
     created = row["created_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
-    reason = text.get("status_reason") or text.get("last_error") or ""
+    reason = " · ".join(text[key] for key in ("status_reason", "last_error") if key in text)
     events = "".join(
         f"<li><time>{escape(event['at'])}</time> "
         f"<b>{escape(EVENTS.get(event['event'], event['event']))}</b> "
