@@ -1,0 +1,5 @@
+.git
+.venv
+outbox
+.env
+__pycache__

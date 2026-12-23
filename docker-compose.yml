@@ -1,0 +1,42 @@
+x-app: &app
+  build: .
+  volumes: [".:/app"]  # los cambios de código se ven sin reconstruir
+  environment:
+    DATABASE_URL: postgresql://postgres:postgres@db:5432/central
+    TEST_DATABASE_URL: postgresql://postgres:postgres@db:5432/central_test
+    EMAIL_PROVIDER: ${EMAIL_PROVIDER:-fake}
+    EMAIL_FROM: ${EMAIL_FROM:-notificaciones@example.com}
+    SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+    DISABLED_CHANNELS: ${DISABLED_CHANNELS:-}
+    RETRY_BASE_SECONDS: ${RETRY_BASE_SECONDS:-5}  # corto, para ver los reintentos en la demo
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: central
+    volumes: ["./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck:
+      # Por TCP: durante la inicialización PostgreSQL solo escucha en el socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      retries: 30
+
+  migrate:
+    <<: *app
+    command: python -m central init-db
+    depends_on:
+      db: {condition: service_healthy}
+
+  worker:
+    <<: *app
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  # Para comandos sueltos: docker compose run --rm app python -m ejemplo.demo
+  app:
+    <<: *app
+    profiles: [tools]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
