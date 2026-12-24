@@ -136,3 +136,10 @@ def test_repetir_un_envio_explica_por_que_no_salio(conn):
     page = simulador.render_result(conn, repeated)
     assert "es un aviso repetido" in page
     assert "es un aviso repetido" not in simulador.render_result(conn, send_as_team("personas", [ana], "2027"))
+
+
+def test_muestra_los_datos_registrados_de_cada_persona():
+    page = simulador.render_simulator(set(), {}, company=1, team="seguridad")
+    assert "<b>Correo</b> ana@example.com" in page and "<b>WhatsApp</b> +56900000001" in page
+    assert "Sin datos de contacto" in page  # Sofía
+    assert "Si no se puede, por <b>WhatsApp</b> y después por <b>SMS</b>." in page

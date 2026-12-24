@@ -30,9 +30,10 @@ docker compose up -d                   # base de datos, worker y web
 
 El historial parte vacío: se llena con lo que envíes.
 
-1. Abre el **simulador** en <http://localhost:8000/enviar> y elige la empresa, el equipo y las personas. Cada una muestra
-   por dónde le llega, qué respaldos tiene o por qué no le llega.
-2. Apaga un canal y mira cómo cambia. Los cumpleaños no tienen respaldo; las alertas pasan a WhatsApp y después a SMS.
+1. Abre el **simulador** en <http://localhost:8000/enviar> y elige la empresa, el equipo y las personas. De cada una se ven
+   los datos que tiene registrados.
+2. Apaga un canal, envía y abre el resultado para ver por qué salió por otro. Los cumpleaños no tienen respaldo; las
+   alertas pasan a WhatsApp y después a SMS.
 3. Envía y míralo en vivo. En "Más pruebas" hay casos borde (spam con límite, proveedor caído y canales apagados) y
    correo real.
 4. Revisa el **historial** en <http://localhost:8000>. Filtra por empresa, persona y estado, y abre un envío para ver su

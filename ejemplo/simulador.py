@@ -17,10 +17,10 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 
-from central import Recipient, config, repository, web
+from central import Recipient, config, policy, repository, web
 from central.channels.email import TEST_DOMAIN
 
-from . import clima, personas, recorrido, seguridad
+from . import clima, personas, seguridad
 from .casos import CASES, REAL_CASES, Result, run_case, send_as_team, send_real
 from .directorio import COMPANIES, COMPANY, LIMITS, PEOPLE
 
@@ -53,7 +53,7 @@ TEAMS = {  # nombre, qué avisa, categoría, y el dato que se puede cambiar
     "seguridad": ("Seguridad", "Alerta de inicio de sesión", seguridad.LoginNotification.category,
                   "Ciudad", "text", "Santiago"),
 }
-CHANNEL_NAMES = recorrido.NAMES
+CHANNEL_NAMES = {"email": "Correo", "slack": "Slack", "whatsapp": "WhatsApp", "sms": "SMS"}
 SEND_AT = (
     '<label>Enviar el (opcional, hora de Chile) <input name="send_at" type="datetime-local"></label>'
 )
@@ -69,31 +69,34 @@ REPEATED = """<section class="progress none" data-phase="none" role="status">
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
 
 
-def used_today(conn: psycopg.Connection, company: int) -> dict[int, int]:
-    """Avisos que ya ocuparon el cupo de hoy, por persona."""
-    return dict(conn.execute(
-        """SELECT n.recipient_id, count(*) FROM notifications n JOIN company_settings s USING (company_id)
-           WHERE n.company_id = %s AND n.counted_at >= date_trunc('day', now(), s.timezone)
-           GROUP BY n.recipient_id""", (company,)).fetchall())
-
-
-def render_person(person: Recipient, forecast: recorrido.Forecast, checked: bool) -> str:
-    steps = "".join(
-        f'<li class="{step.state}"><b>{CHANNEL_NAMES[step.channel]}</b> {step.note}</li>' for step in forecast.steps
+def render_person(person: Recipient, checked: bool) -> str:
+    """La persona y sus datos registrados. Por dónde le llega se descubre al enviar."""
+    contacts = "".join(
+        f"<li><b>{name}</b> {escape(person.addresses[key])}</li>"
+        for key, name in CHANNEL_NAMES.items() if key in person.addresses
     )
-    return f"""<label class="person{'' if forecast.arrives else ' none'}">
+    return f"""<label class="person">
   <input type="checkbox" name="person" value="{person.id}"{' checked' if checked else ''}>
   <span class="name">{person.first_name}</span>
-  <ol class="path">{steps}</ol>
-  <span class="verdict">{forecast.verdict}</span>
+  <ul class="contacts">{contacts or '<li>Sin datos de contacto</li>'}</ul>
 </label>"""
+
+
+def render_rule(category: str) -> str:
+    """La regla de la categoría, en una frase."""
+    route = policy.route_for(category)
+    names = [f"<b>{CHANNEL_NAMES[key]}</b>" for key in route.channels]
+    text = f"Sale por {' y '.join(names)}{' a la vez' if len(names) > 1 else ''}. "
+    if not route.fallback:
+        return text + "No tiene respaldo."
+    return text + f"Si no se puede, por {' y después por '.join(f'<b>{CHANNEL_NAMES[key]}</b>' for key in route.fallback)}."
 
 
 def render_simulator(
     disabled: set[str], paused: Mapping[str, str], company: int = COMPANY, team: str = "personas",
-    used: Mapping[int, int] | None = None,
 ) -> str:
-    name, what, category, label, kind, value = TEAMS[team]
+    name, _, category, label, kind, value = TEAMS[team]
+    route = policy.route_for(category)
     companies = "".join(
         f'<a href="/enviar?company={key}&amp;team={team}"{" aria-current=page" if key == company else ""}>{title}</a>'
         for key, title in COMPANIES.items()
@@ -111,14 +114,12 @@ def render_simulator(
       'apagado' if key in disabled else 'en pausa' if key in paused else 'encendido'}</span>
   <button name="state" value="{'on' if key in disabled else 'off'}">{'Encender' if key in disabled else 'Apagar'}</button>
 </form>"""
-        for key in recorrido.used_channels(category)
+        for key in route.channels + route.fallback
     )
     members = [person for person in PEOPLE.values() if person.company_id == company]
     limit = LIMITS.get(company)
     people = "".join(
-        render_person(person, recorrido.forecast(category, person, disabled, (used or {}).get(person.id, 0), limit),
-                      checked=person in members[:2])
-        for person in members
+        render_person(person, checked=person in members[:2]) for person in members
     )
     limit_text = (
         f"Esta empresa permite {limit} aviso{'' if limit == 1 else 's'} al día por persona, sin contar los críticos."
@@ -127,8 +128,8 @@ def render_simulator(
     content = f"""<h1>Simulador de envíos</h1>
 <h2><i>1</i> Elige la empresa</h2><nav class="tabs" aria-label="Empresa">{companies}</nav><p>{limit_text}</p>
 <h2><i>2</i> Elige el equipo que avisa</h2><nav class="tabs teams" aria-label="Equipo">{teams}</nav>
-<h2><i>3</i> Elige a quién y mira por dónde le llega</h2>
-<p>{recorrido.rule(category)} Apaga un canal para ver cómo cambia:</p>
+<h2><i>3</i> Elige a quién avisar</h2>
+<p>{render_rule(category)} Apaga un canal, envía y mira qué cambia:</p>
 <div class="switches">{switches}</div>
 <form class="send" method="post" action="/enviar">
   <input type="hidden" name="team" value="{team}">
@@ -207,7 +208,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     content = (
         f"<h1>{escape(result.title)}</h1>"
         f"<p><b>Empresa:</b> {COMPANIES[result.company_id]}</p>"
-        f"<p><b>Qué debería pasar:</b> {escape(result.expected)}</p>"
+        f"<p>{escape(result.expected)}</p>"
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
         + (render_progress(counts, retrying, real, paused, due[0] if due else None, summary(people, by_channel))
            if counts else REPEATED if repeated else "")
@@ -319,8 +320,7 @@ class Handler(web.Handler):
                 return self.respond(400, "Empresa o equipo desconocido")
             with repository.connect() as conn:
                 return self.respond(200, render_simulator(
-                    repository.disabled_channels(conn), repository.paused_channels(conn), int(company), team,
-                    used_today(conn, int(company))))
+                    repository.disabled_channels(conn), repository.paused_channels(conn), int(company), team))
         if url.path == "/resultado":
             result = RESULTS.get(url.query)
             if not result:
@@ -358,14 +358,8 @@ class Handler(web.Handler):
                     raise KeyError("persona de otra empresa")
                 when = form.get("send_at", [""])[0]
                 send_at = datetime.fromisoformat(when).replace(tzinfo=ZoneInfo(config.TIMEZONE)) if when else None
-                with repository.connect() as conn:
-                    disabled, used = repository.disabled_channels(conn), used_today(conn, int(company))
-                expected = " · ".join(
-                    f"{person.first_name}: {recorrido.forecast(TEAMS[team][2], person, disabled,
-                                                               used.get(person.id, 0), LIMITS.get(int(company))).verdict}"
-                    for person in people)
                 result = send_as_team(team, people, form["text"][0], send_at, uuid.UUID(form["idempotency_id"][0]))
-                result.company_id, result.back, result.expected = int(company), back, expected
+                result.company_id, result.back = int(company), back
         except ValueError as error:  # lo que un módulo recibiría al llamar mal a send()
             result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)], back=back)
         except KeyError:

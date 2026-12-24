@@ -12,11 +12,10 @@ quién lo originó y su recorrido. Parte vacío, con un botón para simular el p
 
 ## Simulador
 
-En `localhost:8000/enviar`. Se elige la empresa, el equipo y las personas, y antes de enviar se ve por dónde le llega a
-cada una. Aquí, una alerta de Seguridad con el correo apagado: Ana la recibe por WhatsApp, Diego por SMS y a Pedro no le
-llega, porque solo tiene correo y Slack.
+En `localhost:8000/enviar`. Se elige la empresa, el equipo y las personas, con los datos que cada una tiene
+registrados. Al apagar un canal y enviar, el resultado muestra por dónde salió cada aviso y por qué.
 
-![Simulador con el recorrido de cada persona](simulador.png)
+![Simulador: empresa, equipo y personas](simulador.png)
 
 En "Más pruebas" hay tres casos borde. En este, seis equipos escriben a la vez a una persona y la empresa permite 3
 avisos al día: se omiten 2 y la alerta crítica sale igual.

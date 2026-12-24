@@ -50,19 +50,14 @@ h2 i { display: inline-block; width: 30px; height: 30px; margin-right: 6px; bord
 .teams a b { font-weight: 700; }
 .send { display: block; margin: 16px 0 0; }
 .people { display: grid; gap: 8px; }
-.person { display: grid; grid-template-columns: 22px 84px auto 1fr; gap: 6px 14px; align-items: center; padding: 12px 16px;
+.person { display: grid; grid-template-columns: 22px 84px 1fr; gap: 6px 14px; align-items: center; padding: 12px 16px;
   border: 1px solid var(--line); border-radius: 16px; background: #fff; color: var(--navy); font-size: 15px; cursor: pointer; }
 .person:hover { border-color: var(--blue); }
 .person input { width: 20px; height: 20px; }
 .name { font-weight: 700; }
-.path { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-.path li { padding: 3px 10px; border: 1px solid transparent; border-radius: 99px; font-size: 13px; }
-.path .sent { border-color: #14612f; }
-.path .off, .path .rejected { background: #fbe0de; color: #942018; }
-.path .missing { background: #ffdcc2; color: #853800; }
-.path .reserve { border: 1px dashed #bcc6e0; color: var(--muted); }
-.verdict { color: var(--muted); font-size: 14px; }
-.person.none .verdict { color: #942018; }
+.contacts { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; padding: 0; list-style: none; color: var(--muted);
+  font-size: 14px; }
+.contacts b { font-weight: 600; color: var(--navy); }
 .fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .fields input { width: 240px; }
 .more { margin-top: 40px; padding: 4px 16px 16px; }
@@ -79,7 +74,7 @@ h2 i { display: inline-block; width: 30px; height: 30px; margin-right: 6px; bord
   .channel button { height: 40px; }
   .card button { width: 100%; }
   .person { grid-template-columns: 24px 1fr; }
-  .person .path, .person .verdict { grid-column: 1 / -1; }
+  .contacts { grid-column: 2; display: grid; }
   .fields { display: grid; }
   .fields input, .fields button { width: 100%; }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; }
