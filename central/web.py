@@ -59,9 +59,7 @@ def plain(text: str) -> str:
     return "".join(letter for letter in letters if not unicodedata.combining(letter))
 
 
-def render_row(
-    row: Mapping[str, Any], opened: bool = False, people: Mapping[int, str] | None = None
-) -> str:
+def render_row(row: Mapping[str, Any], people: Mapping[int, str] | None = None) -> str:
     """Todo dato se escapa: el contenido viene de otros equipos y de usuarios."""
     text = {key: escape(str(value)) for key, value in row.items() if value is not None}
     created = row["created_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M")
@@ -78,7 +76,7 @@ def render_row(
     if row["scheduled"]:
         due = row["next_attempt_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         events += f"<li><time>{due}</time> <b>Sale en esta fecha</b></li>"
-    return f"""<details data-id="{row['delivery_id']}"{' open' if opened else ''}>
+    return f"""<details data-id="{row['delivery_id']}">
   <summary>
     <time>{created}</time>
     <span class="who">{person}<small>{text.get('address', 'sin dirección')}</small></span>

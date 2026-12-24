@@ -42,8 +42,9 @@ LIVE = (
     '<noscript><meta http-equiv="refresh" content="2"></noscript>'
     f'<script type="module">{SCRIPT}</script>'
 )
-SHOWN_CASES = ("antispam", "proveedor", "jerarquia")  # los demás de CASES se prueban en tests/
-SHOWN = 8  # envíos que se muestran abiertos en el resultado
+# Casos visibles y la empresa que usa cada uno. Los demás de CASES se prueban en tests/
+SHOWN_CASES = {"antispam": 3, "proveedor": COMPANY, "jerarquia": COMPANY}
+SHOWN = 8  # envíos que se listan en el resultado
 
 TEAMS = {
     "personas": ("Personas", "Feliz cumpleaños", "Año", "number", "2026",
@@ -75,6 +76,13 @@ STEPS = (
     '<li><b>Revisa el historial</b>, donde queda todo registrado.</li></ol>'
 )
 
+REPEATED = """<section class="progress none" data-phase="none" role="status">
+  <strong>No se envió: ya se había pedido hoy</strong>
+  <p>Es el mismo aviso, a las mismas personas y con los mismos datos. La central lo reconoce como repetido y lo anota
+  en el historial del envío original.</p>
+  <p>Para crear otro aviso, vuelve y cambia el año, la encuesta o la ciudad.</p>
+</section>"""
+
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
 
 
@@ -91,7 +99,8 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
         for key, name in COMPANIES.items()
     )
     limit = (
-        f"máximo {LIMITS[company]} al día por persona, salvo alertas críticas" if company in LIMITS
+        f"máximo {LIMITS[company]} {'aviso' if LIMITS[company] == 1 else 'avisos'} al día por persona, salvo alertas "
+        "críticas. Para verlo, envía a la misma persona avisos distintos: lo que excede queda omitido" if company in LIMITS
         else "sin límite diario de avisos"
     )
     teams = "".join(
@@ -108,10 +117,10 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
     )
     cases = "".join(
         f"""<form class="card" method="post" action="/enviar">
-  <h3>{case.title}</h3><p>{case.expected}</p>
+  <h3>{case.title}</h3><p>{case.expected}</p><small>Usa la empresa {COMPANIES[company_id]}</small>
   <button name="case" value="{key}">Probar</button>
 </form>"""
-        for key, case in ((key, CASES[key]) for key in SHOWN_CASES)
+        for key, case, company_id in ((key, CASES[key], used) for key, used in SHOWN_CASES.items())
     )
     switches = "".join(
         f"""<form class="channel" method="post" action="/enviar">
@@ -172,6 +181,9 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         row["channel"] == "email" and not (row["address"] or TEST_DOMAIN).endswith(TEST_DOMAIN) for row in rows
     )
     lines = [escape(line) for line in result.lines]
+    people, by_channel = delivery_mix(conn, result)
+    repeated = not counts and conn.execute(  # se registró la solicitud, pero no creó avisos
+        "SELECT 1 FROM notification_requests WHERE id = ANY(%s) LIMIT 1", (result.request_ids,)).fetchone()
     order = sending_order(conn, result) if many and not active else None
     if order:
         lines.append(order)
@@ -180,8 +192,9 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         f"<p><b>Empresa:</b> {COMPANIES[result.company_id]}</p>"
         f"<p><b>Qué debería pasar:</b> {escape(result.expected)}</p>"
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
-        + (render_progress(counts, retrying, real, paused, due[0] if due else None) if counts else "")
-        + "\n".join(web.render_row(row, opened=True) for row in rows)
+        + (render_progress(counts, retrying, real, paused, due[0] if due else None, summary(people, by_channel))
+           if counts else REPEATED if repeated else "")
+        + "\n".join(web.render_row(row, people=Handler.people) for row in rows)
         + f'<p class="next"><a class="button" href="/?company={result.company_id}">Ver el historial de '
           f'{COMPANIES[result.company_id]}</a> <a href="{result.back}">Volver al simulador</a></p>'
     )
@@ -190,7 +203,8 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
 
 
 def render_progress(
-    counts: dict[str, int], retrying: bool, real: bool, paused: str | None, due: datetime | None
+    counts: dict[str, int], retrying: bool, real: bool, paused: str | None, due: datetime | None,
+    mix: str = "",
 ) -> str:
     """Panel que muestra el envío mientras ocurre. `data-phase` guía a simulador.js."""
     waiting = counts.get("pending", 0) + counts.get("processing", 0)
@@ -219,8 +233,30 @@ def render_progress(
   <div class="route"><span>Central</span><i><b>✉</b></i><span>{provider}</span></div>
   <strong>{label}</strong>
   <progress value="{done}" max="{total}"></progress>
+  <p>{mix}</p>
   <p>{done} de {total} listos · {detail}</p>
 </section>"""
+
+
+def delivery_mix(conn: psycopg.Connection, result: Result) -> tuple[int, dict[str, int]]:
+    """Cuántas personas y cuántos envíos por canal, sin contar los respaldos que no se usaron."""
+    rows = conn.execute(
+        """SELECT d.channel, count(*) FROM deliveries d JOIN notifications n ON n.id = d.notification_id
+           WHERE d.status NOT IN ('standby', 'unused') AND n.request_id = ANY(%s)
+           GROUP BY d.channel ORDER BY d.channel""", (result.request_ids,)).fetchall()
+    people = conn.execute(
+        "SELECT count(DISTINCT recipient_id) FROM notifications WHERE request_id = ANY(%s)", (result.request_ids,)
+    ).fetchone()
+    return (people[0] if people else 0), {channel: count for channel, count in rows}
+
+
+def summary(people: int, by_channel: Mapping[str, int]) -> str:
+    """Una persona puede recibir por varios canales: "2 personas · 4 envíos: 2 por correo y 2 por Slack"."""
+    names = {**CHANNEL_NAMES, "email": "correo"}
+    parts = [f"{count} por {names.get(channel, channel)}" for channel, count in by_channel.items()]
+    total = sum(by_channel.values())
+    channels = " y ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
+    return (f"{people} persona{'' if people == 1 else 's'} · {total} envío{'' if total == 1 else 's'}: {channels}")
 
 
 def sending_order(conn: psycopg.Connection, result: Result) -> str | None:

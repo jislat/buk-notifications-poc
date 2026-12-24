@@ -118,3 +118,21 @@ def test_el_historial_vacio_lleva_al_simulador_de_esa_empresa():
     assert 'href="/enviar?company=2"' in page
     filtered = web.render_page([], 2, "ana", None, start=simulador.Handler.start(None, 2))
     assert "No hay envíos con estos filtros" in filtered and "/enviar?company=2" not in filtered
+
+
+def test_el_resumen_distingue_personas_de_envios():
+    assert simulador.summary(2, {"email": 2, "slack": 2}) == "2 personas · 4 envíos: 2 por correo y 2 por Slack"
+    assert simulador.summary(1, {"email": 1}) == "1 persona · 1 envío: 1 por correo"
+
+
+@pytest.mark.parametrize("key", simulador.SHOWN_CASES)
+def test_cada_caso_visible_dice_la_empresa_que_usa(conn, key):
+    assert run_case(key).company_id == simulador.SHOWN_CASES[key]
+
+
+def test_repetir_un_envio_explica_por_que_no_salio(conn):
+    send_as_team("personas", [ana], "2026")
+    repeated = send_as_team("personas", [ana], "2026")
+    page = simulador.render_result(conn, repeated)
+    assert "ya se había pedido hoy" in page
+    assert "ya se había pedido hoy" not in simulador.render_result(conn, send_as_team("personas", [ana], "2027"))
