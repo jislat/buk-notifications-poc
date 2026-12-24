@@ -59,8 +59,8 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 | `company_id` | bigint | Empresa. Se repite para que el historial no cruce tablas |
 | `type_key` | texto | Tipo de aviso. Se repite por lo mismo |
 | `recipient_id` | bigint | Persona, según su identificador en el monolito |
-| `event_key` | texto | De qué trata: se calcula de los datos, como `survey_id=7`. Incluye la hora si fue programada |
-| `event_day` | fecha | Día del aviso. Solo en la PoC: con los cuatro campos anteriores forma la UQ que evita repetidos |
+| `event_key` | texto | De qué trata: se calcula de los datos, como `survey_id=7`. Incluye la hora si fue programada. Con `unique_by`, solo el id, como `login_id=a1` |
+| `event_day` | fecha | Día del aviso. Solo en la PoC: con los cuatro campos anteriores forma la UQ que evita repetidos. Vacío si la definición usa `unique_by`: ahí la UQ no incluye el día |
 | `limited` | booleano | Si cuenta para el espaciado. Falso en lo crítico |
 | `counted_at` | fecha y hora | Cuándo ocupó un cupo. Evita contarla dos veces si sale por dos canales o se reintenta |
 | `created_at` | fecha y hora | Cuándo se registró |

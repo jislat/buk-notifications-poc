@@ -42,6 +42,7 @@ class Notification:
     title: str
     body: str
     priority: str
+    unique_by: tuple[str, ...] = ()
 
     def variables(self) -> set[str]:
         return _variables(self.title) | _variables(self.body)
@@ -53,7 +54,11 @@ class Notification:
         if missing:
             raise MissingVariables(f"{self.key}: faltan {', '.join(sorted(missing))}")
         content = Content(self.title.format_map(values), self.body.format_map(values))
-        subject = ", ".join(f"{name}={data[name]}" for name in sorted(data))
+        # Sin `unique_by`, dos avisos son el mismo si coinciden todos sus datos
+        empty = [name for name in self.unique_by if data.get(name) in (None, "")]
+        if empty:
+            raise MissingVariables(f"{self.key}: unique_by necesita un valor en {', '.join(empty)}")
+        subject = ", ".join(f"{name}={data[name]}" for name in sorted(self.unique_by or data))
         if len(subject) > 200:
             subject = hashlib.sha256(subject.encode()).hexdigest()
         return content, subject
@@ -85,14 +90,21 @@ def define_notification(
     title: str,
     body: str,
     priority: str = "normal",
+    unique_by: tuple[str, ...] = (),
 ) -> Notification:
-    """Qué se comunica. No dice por dónde, cuándo ni cada cuánto."""
-    notification = Notification(key, team, category, title, body, priority)
+    """Qué se comunica. No dice por dónde, cuándo ni cada cuánto.
+
+    `unique_by` nombra los datos que identifican el hecho, como ("login_id",). El mismo id
+    nunca crea otro aviso para esa persona, aunque cambien los demás datos o el día.
+    """
+    notification = Notification(key, team, category, title, body, priority, unique_by)
     for name in ("key", "team", "category", "title", "body"):
         if not getattr(notification, name).strip():
             raise DefinitionError(f"{key or 'sin clave'}: falta {name}")
     if priority not in PRIORITIES:
         raise DefinitionError(f"{key}: la prioridad {priority!r} no existe")
+    if not isinstance(unique_by, tuple) or not all(isinstance(n, str) and n.isidentifier() for n in unique_by):
+        raise DefinitionError(f'{key}: unique_by es una tupla de nombres, como ("login_id",)')
     if key in REGISTRY:
         raise DefinitionError(f"La clave {key!r} ya está definida")
     notification.variables()  # valida los textos

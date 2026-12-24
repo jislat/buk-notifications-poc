@@ -75,35 +75,37 @@ def insert_request(
 
 
 def record_repeats(
-    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date
+    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date | None
 ) -> None:
     """Deja constancia de lo que no se envió, en el historial del aviso anterior."""
     conn.execute(
         """INSERT INTO delivery_events (delivery_id, event, detail)
-           SELECT previous.id, 'repeated', 'mismos datos el mismo día' || COALESCE(', la pidió ' || r.source, '')
+           SELECT previous.id, 'repeated',
+                  CASE WHEN %s::date IS NULL THEN 'mismo id' ELSE 'mismos datos el mismo día' END
+                      || COALESCE(', la pidió ' || r.source, '')
            FROM notification_requests r
            CROSS JOIN unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)
            CROSS JOIN LATERAL (
                SELECT d.id FROM notifications n JOIN deliveries d ON d.notification_id = n.id
                WHERE n.company_id = r.company_id AND n.recipient_id = p.recipient_id
                  AND n.type_key = r.type_key AND n.event_key = p.event_key
-                 AND n.event_day = %s
+                 AND n.event_day IS NOT DISTINCT FROM %s::date
                ORDER BY d.id LIMIT 1
            ) AS previous
            WHERE r.id = %s""",
-        ([p[0] for p in people], [p[1] for p in people], day, request_id),
+        (day, [p[0] for p in people], [p[1] for p in people], day, request_id),
     )
 
 
 def insert_notifications(
-    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date,
+    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date | None,
     limited: bool,
 ) -> dict[int, int]:
     """Inserta una por persona y descarta las repetidas. Devuelve {recipient_id: id}."""
     rows = conn.execute(
         """INSERT INTO notifications (request_id, company_id, type_key, recipient_id, event_key,
                                       event_day, limited)
-           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key, %s, %s
+           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key, %s::date, %s
            FROM notification_requests r,
                 unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)
            WHERE r.id = %s

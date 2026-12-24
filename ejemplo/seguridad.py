@@ -13,6 +13,7 @@ LoginNotification = define_notification(
     title="Nuevo inicio de sesión desde {city}",
     body="Hola {first_name}, si no fuiste tú, cambia tu contraseña.",
     priority="high",
+    unique_by=("login_id",),  # el mismo inicio de sesión es un solo aviso, aunque se repita la llamada
 )
 
 

@@ -41,7 +41,9 @@ def enqueue(
     rendered = {r.id: notification.render(r, data) for r in people}
     plans = {r.id: policy.plan(notification.category, r.addresses) for r in people}
 
-    day = (send_at or datetime.now(ZoneInfo(TIMEZONE))).astimezone(ZoneInfo(TIMEZONE)).date()
+    # Con unique_by, el id basta: ni el día ni la hora programada crean otro aviso
+    by_id = bool(notification.unique_by)
+    day = None if by_id else (send_at or datetime.now(timezone.utc)).astimezone(ZoneInfo(TIMEZONE)).date()
 
     # Si ya hay una transacción abierta, esto es un savepoint dentro de ella
     with conn.transaction():
@@ -49,7 +51,7 @@ def enqueue(
             conn, people[0].company_id, notification.key, source, triggered_by, data
         )
         # Una hora programada es intencional: 9:00 y 18:00 son dos avisos, no una repetición
-        at = f" @ {send_at.astimezone(timezone.utc).isoformat()}" if send_at else ""
+        at = f" @ {send_at.astimezone(timezone.utc).isoformat()}" if send_at and not by_id else ""
         subjects = [(r.id, rendered[r.id][1] + at) for r in people]
         created = repository.insert_notifications(
             conn, request_id, subjects, day,

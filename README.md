@@ -151,10 +151,15 @@ error aparece en `docker compose logs worker web`.
 
 ## Repetidos y fecha de envío
 
-**Repetidos:** la central los reconoce sola; los equipos no declaran nada. El mismo tipo, a la misma persona, con los
+**Repetidos:** la central los reconoce sola, sin que los equipos programen nada. El mismo tipo, a la misma persona, con los
 mismos `data` y el mismo día es un solo aviso. Con `send_at` se compara la fecha y hora exactas: programado para las 9:00
 y las 18:00 son dos avisos. La repetición queda anotada en el historial, con quién la pidió. Si `data`
 lleva algo que siempre cambia, como la hora exacta, no se detecta.
+
+**Idempotencia por equipo:** para no depender de todos los datos, la definición puede declarar cuál identifica el hecho,
+con `unique_by=("login_id",)`. El mismo id nunca crea otro aviso para esa persona, aunque cambien los demás datos o el
+día; lo garantiza una restricción única en la base. Debe ser el id que ya existe en el negocio: uno nuevo en cada llamada
+nunca se reconocería como repetido. Si viene vacío, `send()` falla y no guarda nada. Ver `ejemplo/seguridad.py`.
 
 **Fecha:** `send(..., send_at=datetime(2026, 12, 28, 15, 0, tzinfo=ZoneInfo("America/Santiago")))`. El texto y la
 dirección quedan fijos al llamar, y todavía no se puede cancelar.
