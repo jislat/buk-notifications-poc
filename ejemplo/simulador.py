@@ -59,11 +59,10 @@ SEND_AT = (
 )
 
 REPEATED = """<section class="progress none" data-phase="none" role="status">
-  <strong>No se envió: es un aviso repetido</strong>
-  <p>Trae el mismo id que un envío anterior, como al apretar el botón varias veces, o los mismos datos que otro de hoy.
-  La central lo ignora y lo anota en el historial del envío original.</p>
-  <p>Para crear otro aviso, usa «Volver al simulador», que abre un formulario con un id nuevo, y cambia el año, la
-  encuesta o la ciudad.</p>
+  <strong>✕ Rechazado: {why}</strong>
+  <p>Este aviso ya se había pedido. La central no lo envía de nuevo y anota el intento en el historial del original.</p>
+  <p>Para crear otro, usa «Volver al simulador», que abre un formulario con un id nuevo, y cambia el año, la encuesta o
+  la ciudad.</p>
 </section>"""
 
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
@@ -200,8 +199,13 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     )
     lines = [escape(line) for line in result.lines]
     people, by_channel = delivery_mix(conn, result)
-    repeated = not counts and conn.execute(  # se registró la solicitud, pero no creó avisos
-        "SELECT 1 FROM notification_requests WHERE id = ANY(%s) LIMIT 1", (result.request_ids,)).fetchone()
+    repeated = None if counts else conn.execute(  # la llamada no creó avisos: el motivo quedó en el original
+        """SELECT split_part(e.detail, ',', 1) FROM notification_requests r
+           JOIN notifications n USING (company_id, type_key)
+           JOIN deliveries d ON d.notification_id = n.id
+           JOIN delivery_events e ON e.delivery_id = d.id
+           WHERE r.id = ANY(%s) AND e.event = 'repeated' AND e.occurred_at >= r.created_at
+           ORDER BY e.occurred_at LIMIT 1""", (result.request_ids,)).fetchone()
     order = sending_order(conn, result) if many and not active else None
     if order:
         lines.append(order)
@@ -211,7 +215,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         f"<p>{escape(result.expected)}</p>"
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
         + (render_progress(counts, retrying, real, paused, due[0] if due else None, summary(people, by_channel))
-           if counts else REPEATED if repeated else "")
+           if counts else REPEATED.format(why=escape(repeated[0])) if repeated else "")
         + "\n".join(web.render_row(row, people=Handler.people) for row in rows)
         + f'<p class="next"><a class="button" href="/?company={result.company_id}">Ver el historial de '
           f'{COMPANIES[result.company_id]}</a> <a href="{escape(result.back)}">Volver al simulador</a></p>'

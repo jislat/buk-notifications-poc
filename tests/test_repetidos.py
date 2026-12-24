@@ -83,7 +83,7 @@ def test_el_id_no_vence_y_otro_id_es_otro_aviso(conn):
     assert created(2, same, send_at=datetime.now(timezone.utc) + timedelta(days=30)) == 0
     assert created(3, same, source="web") == 0
     [row] = repository.history(conn, 1, 1)
-    assert row["events"][-1]["detail"] == "mismo id, la pidió web"
+    assert row["events"][-1]["detail"] == "mismo id de idempotencia, la pidió web"
     assert created(4, uuid4()) == 1
 
 

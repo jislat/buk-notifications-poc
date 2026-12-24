@@ -42,7 +42,7 @@ EVENTS = {
     **STATUSES,
     "queued": "En cola",
     "activated": "Se activa como respaldo",
-    "repeated": "Se pidió de nuevo y no se envió",
+    "repeated": "Intento rechazado por repetido:",
     "held": "Canal en pausa, vuelve a la cola",
     "retry_scheduled": "Error temporal, se reintentará",
 }
@@ -71,6 +71,10 @@ def render_row(row: Mapping[str, Any], people: Mapping[int, str] | None = None) 
         f"{escape(event['detail'] or '')}</li>"
         for event in row["events"] or []
     )
+    rejected = [event["detail"] or "" for event in row["events"] or [] if event["event"] == "repeated"]
+    repeats = "" if not rejected else (
+        f'<small class="rejected">✕ {len(rejected)} intento{"" if len(rejected) == 1 else "s"} más, '
+        f'no enviado{"" if len(rejected) == 1 else "s"}: {escape(rejected[-1].split(",")[0])}</small>')
     person = escape((people or {}).get(row["recipient_id"], f"Persona {row['recipient_id']}"))
     status, name = ("scheduled", "Programado") if row["scheduled"] else (row["status"], STATUSES[row["status"]])
     if row["scheduled"]:
@@ -80,7 +84,7 @@ def render_row(row: Mapping[str, Any], people: Mapping[int, str] | None = None) 
   <summary>
     <time>{created}</time>
     <span class="who">{person}<small>{text.get('address', 'sin dirección')}</small></span>
-    <span class="what">{escape(row['payload']['title'])}<small>{text['type_key']} por {text['channel']}</small></span>
+    <span class="what">{escape(row['payload']['title'])}<small>{text['type_key']} por {text['channel']}</small>{repeats}</span>
     <span class="status {status}">{name}</span>
   </summary>
   <div class="detail">

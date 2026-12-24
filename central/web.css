@@ -26,6 +26,7 @@ summary { border-radius: 16px; }
 summary:hover { background: var(--soft); }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 small { display: block; overflow-wrap: anywhere; }
+.rejected { color: #942018; font-weight: 600; }
 .status { justify-self: end; white-space: nowrap; padding: 3px 10px; border-radius: 99px; font-size: 13px;
   background: #e6ebf1; color: #3b4a59; }
 .sent, .delivered { background: #dcf3e4; color: #14612f; }

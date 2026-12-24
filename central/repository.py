@@ -82,7 +82,7 @@ def record_repeats(
     conn.execute(
         """INSERT INTO delivery_events (delivery_id, event, detail)
            SELECT previous.id, 'repeated',
-                  CASE WHEN previous.same_id THEN 'mismo id' ELSE 'mismos datos el mismo día' END
+                  CASE WHEN previous.same_id THEN 'mismo id de idempotencia' ELSE 'mismos datos el mismo día' END
                       || COALESCE(', la pidió ' || r.source, '')
            FROM notification_requests r
            CROSS JOIN unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)

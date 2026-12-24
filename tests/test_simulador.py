@@ -1,5 +1,6 @@
 """Cada caso del simulador termina como dice la página."""
 from dataclasses import replace
+from uuid import uuid4
 
 import pytest
 
@@ -130,12 +131,16 @@ def test_cada_caso_visible_dice_la_empresa_que_usa(conn, key):
     assert run_case(key).company_id == simulador.SHOWN_CASES[key]
 
 
-def test_repetir_un_envio_explica_por_que_no_salio(conn):
-    send_as_team("personas", [ana], "2026")
-    repeated = send_as_team("personas", [ana], "2026")
-    page = simulador.render_result(conn, repeated)
-    assert "es un aviso repetido" in page
-    assert "es un aviso repetido" not in simulador.render_result(conn, send_as_team("personas", [ana], "2027"))
+def test_repetir_un_envio_dice_por_que_se_rechazo(conn):
+    form = uuid4()
+    first = send_as_team("personas", [ana], "2026", form_id=form)
+    same_id = send_as_team("personas", [ana], "2027", form_id=form)
+    assert "Rechazado: mismo id de idempotencia" in simulador.render_result(conn, same_id)
+    same_data = send_as_team("personas", [ana], "2026")
+    assert "Rechazado: mismos datos el mismo día" in simulador.render_result(conn, same_data)
+    page = simulador.render_result(conn, first)  # el original muestra los intentos, sin abrirlo
+    assert "✕ 2 intentos más, no enviados" in page.split('<div class="detail">')[0]
+    assert "Rechazado" not in simulador.render_result(conn, send_as_team("personas", [ana], "2028"))
 
 
 def test_muestra_los_datos_registrados_de_cada_persona():
