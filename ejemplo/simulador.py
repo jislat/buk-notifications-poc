@@ -141,7 +141,7 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
         f'<div class="grid">{real}</div></form>'
         f'<h2>Casos borde</h2><p>Cada botón provoca un problema y muestra cómo responde la central.</p>'
         f'<div class="grid">{cases}</div>'
-        f'<h2>Canales</h2><p>Apaga uno y envía: el aviso espera en la cola o usa su canal de respaldo.</p>'
+        f'<h2>Canales</h2><p>Apaga uno y envía: el aviso usa su canal de respaldo o, si no tiene, queda omitido.</p>'
         f'<div class="switches">{switches}</div>'
     )
     return PAGE.substitute(style=web.STYLE, nav=top("/enviar"), title="Simulador", refresh="", content=content)
