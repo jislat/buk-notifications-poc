@@ -1,6 +1,6 @@
 x-app: &app
   build: .
-  volumes: [".:/app"]  # los cambios de código se ven sin reconstruir
+  volumes: [".:/app"]  # los cambios de código se ven sin reconstruir; worker y web se reinician solos
   environment:
     DATABASE_URL: postgresql://postgres:postgres@db:5432/central
     TEST_DATABASE_URL: postgresql://postgres:postgres@db:5432/central_test
@@ -31,14 +31,14 @@ services:
 
   worker:
     <<: *app
-    command: python -m ejemplo worker
+    command: python -m ejemplo.recarga python -m ejemplo worker
     restart: on-failure  # si se corta la base, el worker termina y vuelve a empezar
     depends_on:
       migrate: {condition: service_completed_successfully}
 
   web:
     <<: *app
-    command: python -m ejemplo.simulador --host 0.0.0.0  # historial y simulador
+    command: python -m ejemplo.recarga python -m ejemplo.simulador --host 0.0.0.0  # historial y simulador
     restart: on-failure
     ports: ["127.0.0.1:${WEB_PORT:-8000}:8000"]  # visible solo en este equipo
     depends_on:
