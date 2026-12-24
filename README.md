@@ -192,6 +192,13 @@ La PoC usa PostgreSQL como cola, para levantarse con un comando y sin cuenta de 
 La solución final usa Amazon SQS: un publicador lee las entregas confirmadas y las pasa a la cola,
 y los workers reciben de ahí. Las definiciones, `send()`, la política y los canales no cambian.
 
+## Más detalle
+
+- [Modelo de datos](docs/modelo-de-datos.md): cada tabla y campo, con ejemplos.
+- [Recurrencia y eventos](docs/recurrencia-y-eventos.md): diseño, no implementado.
+- [Mediciones](docs/mediciones.md): cuánto soporta la PoC en un equipo local.
+- [Historial y simulador](docs/historial-y-simulador.md): capturas.
+
 ## Fuera de la PoC
 
 Lanzamiento automático por evento o con recurrencia, ventana de repetidos por categoría, espaciado por período (aquí el

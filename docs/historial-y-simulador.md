@@ -1,0 +1,19 @@
+# Historial y simulador
+
+Capturas de la PoC, con los datos de la demo.
+
+## Historial
+
+Página de solo lectura, en `localhost:8000`. Filtra por empresa, persona y estado. Al abrir un envío se ve su contenido,
+quién lo originó y su recorrido.
+
+![Historial de notificaciones](historial.png)
+
+## Simulador
+
+En `localhost:8000/enviar`. Provoca dieciocho casos borde. En este, seis equipos escriben a la vez a una persona y la
+empresa permite 3 avisos al día: se omiten 2 y la alerta crítica sale igual.
+
+![Seis equipos a la vez con límite diario](limite-diario.png)
+
+La PoC omite lo que excede el límite. En la solución final esos avisos esperan a que haya cupo.
