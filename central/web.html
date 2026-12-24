@@ -12,12 +12,13 @@ $style</style>
   $nav<h1>Historial de notificaciones</h1>
   <form method="get" action="/">
     <label>Empresa $company</label>
-    <label>Persona <input name="recipient" type="number" min="0" placeholder="Todas" value="$recipient"></label>
+    <label>Persona <input name="person" type="search" maxlength="100" autocomplete="off" placeholder="Nombre, correo o número" value="$person"></label>
     <label>Estado <select name="status"><option value="">Todos</option>$options</select></label>
-    <button>Buscar</button>
-    <span class="count">$count · horas en UTC</span>
+    <noscript><button>Buscar</button></noscript>
+    <span class="count" id="count" role="status">$count · horas en UTC</span>
   </form>
-  $rows
+  <div id="results">$rows</div>
 </main>
+<script type="module">$script</script>
 </body>
 </html>

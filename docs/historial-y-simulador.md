@@ -4,7 +4,8 @@ Capturas de la PoC, con los datos de la demo.
 
 ## Historial
 
-Página de solo lectura, en `localhost:8000`. Filtra por empresa, persona y estado. Al abrir un envío se ve su contenido,
+Página de solo lectura, en `localhost:8000`. Filtra por empresa, persona y estado, y el resultado se actualiza al
+cambiar cada filtro. A la persona se la busca por nombre, dirección o número. Al abrir un envío se ve su contenido,
 quién lo originó y su recorrido.
 
 ![Historial de notificaciones](historial.png)

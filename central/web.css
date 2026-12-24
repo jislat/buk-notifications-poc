@@ -7,6 +7,7 @@ label { display: grid; gap: 4px; font-size: 13px; color: #52616f; }
 input, select, button { height: 38px; padding: 0 10px; border: 1px solid #c3ccd6; border-radius: 6px;
   background: #fff; color: inherit; font: inherit; }
 input { width: 120px; }
+input[type="search"] { width: 240px; }
 button { padding: 0 18px; border-color: #1f4e8c; background: #1f4e8c; color: #fff; cursor: pointer; }
 .count, small, time { color: #52616f; font-size: 13px; }
 details { margin-bottom: 8px; border: 1px solid #dde3ea; border-radius: 8px; background: #fff; }

@@ -3,11 +3,12 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from urllib.parse import quote
 
 import pytest
 
 from ayuda import ANA, PEDRO, YEAR, definition
-from central import web
+from central import Recipient, web
 from ejemplo.personas import BirthNotification
 
 
@@ -31,7 +32,7 @@ def test_filtra_por_empresa_persona_y_estado(conn, work, get):
     work()
     BirthNotification.send([PEDRO], YEAR, conn=conn)
     assert "ana@example.com" in get("/") and "pedro@example.com" in get("/")
-    assert "pedro@example.com" not in get("/?company=1&recipient=1&status=")
+    assert "pedro@example.com" not in get("/?company=1&person=1&status=")
     assert "ana@example.com" not in get("/?status=pending")
     assert "No hay envíos" in get("/?company=2")
 
@@ -39,7 +40,28 @@ def test_filtra_por_empresa_persona_y_estado(conn, work, get):
 def test_escapa_el_contenido(conn, get):
     definition(title="<script>x</script>", body="&").send([ANA], conn=conn)
     page = get("/")
-    assert "<script>" not in page and "&lt;script&gt;" in page
+    assert "<script>x" not in page and "&lt;script&gt;x" in page
+
+
+@pytest.mark.parametrize("person, found", [
+    ("ana", True), ("ANA@EXAMPLE", True), ("%", False), ("pedro", False), ("1", True), ("99", False), ("", True),
+])
+def test_busca_a_la_persona_por_texto(conn, get, person, found):
+    BirthNotification.send([ANA], YEAR, conn=conn)
+    assert ("ana@example.com" in get("/?person=" + quote(person))) is found
+
+
+def test_encuentra_por_nombre_sin_tildes_y_aunque_no_tenga_direccion(conn, get, monkeypatch):
+    monkeypatch.setattr(web.Handler, "people", {9: "Sofía"})
+    BirthNotification.send([ANA, Recipient(9, 1, "Sofía")], YEAR, conn=conn)
+    page = get("/?person=sofia")
+    assert "sin dirección" in page and "ana@example.com" not in page
+
+
+def test_solo_corre_el_codigo_de_la_pagina(conn, get):
+    page = get("/")
+    code = page.split('<script type="module">')[1].split("</script>")[0]
+    assert web.script_hash(code) in web.Handler.scripts
 
 
 @pytest.mark.parametrize("path, options, code", [

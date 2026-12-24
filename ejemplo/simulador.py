@@ -4,8 +4,6 @@ Agrega al historial una página para enviar como cada equipo y provocar casos
 borde. Es solo para la demo: no forma parte de la central.
 """
 import argparse
-import base64
-import hashlib
 import logging
 import uuid
 from collections.abc import Mapping
@@ -30,7 +28,6 @@ PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="u
 NAV = '<nav><a href="/enviar">Simulador</a> <a href="/">Historial</a></nav>'
 # Sin JavaScript, la página se recarga sola
 SCRIPT = (Path(__file__).parent / "simulador.js").read_text(encoding="utf-8")
-SCRIPT_HASH = "sha256-" + base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
 LIVE = (
     '<noscript><meta http-equiv="refresh" content="2"></noscript>'
     f'<script type="module">{SCRIPT}</script>'
@@ -228,7 +225,8 @@ def sending_order(conn: psycopg.Connection, result: Result) -> str | None:
 class Handler(web.Handler):
     nav = NAV
     companies = COMPANIES
-    csp = f"default-src 'none'; style-src 'unsafe-inline'; connect-src 'self'; script-src '{SCRIPT_HASH}'"
+    people = {id_: person.first_name for id_, person in PEOPLE.items()}
+    scripts = f"{web.Handler.scripts} {web.script_hash(SCRIPT)}"
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)

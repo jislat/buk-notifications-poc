@@ -364,11 +364,13 @@ def history(
     conn: psycopg.Connection, company_id: int,
     recipient_id: int | None = None, status: str | None = None,
     request_ids: Sequence[int] | None = None,
+    search: str | None = None, named: Sequence[int] = (),
 ) -> list[dict[str, Any]]:
     """Quién, cuándo, cómo, con qué contenido y qué pasó.
 
     Los últimos 100 envíos de una persona o, sin `recipient_id`, de la empresa.
-    Con `request_ids`, solo los de esas llamadas a send().
+    Con `request_ids`, solo los de esas llamadas a send(). Con `search`, los de las
+    personas con ese texto en alguna dirección, o que estén en `named`.
     """
     with conn.cursor(row_factory=dict_row) as cursor:
         return cursor.execute(
@@ -390,8 +392,15 @@ def history(
                  AND (%(recipient)s::bigint IS NULL OR n.recipient_id = %(recipient)s)
                  AND (%(status)s::text IS NULL OR d.status = %(status)s)
                  AND (%(requests)s::bigint[] IS NULL OR n.request_id = ANY(%(requests)s))
+                 AND (%(search)s::text IS NULL OR n.recipient_id = ANY(%(named)s::bigint[])
+                      OR n.recipient_id IN (
+                          SELECT other.recipient_id FROM notifications other
+                          JOIN deliveries o ON o.notification_id = other.id
+                          WHERE other.company_id = %(company)s
+                            AND strpos(lower(o.address), lower(%(search)s)) > 0))
                ORDER BY n.created_at DESC, d.id
                LIMIT 100""",
             {"company": company_id, "recipient": recipient_id, "status": status,
-             "requests": None if request_ids is None else list(request_ids)},
+             "requests": None if request_ids is None else list(request_ids),
+             "search": search, "named": list(named)},
         ).fetchall()

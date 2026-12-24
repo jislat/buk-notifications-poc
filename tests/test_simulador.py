@@ -65,7 +65,7 @@ def test_cada_empresa_ve_solo_sus_envios(conn, work):
     for company in (1, 2):
         send_as_team("personas", [replace(ana, company_id=company)], "2026")
     assert len(repository.history(conn, 1)) == len(repository.history(conn, 2)) == 1
-    page = web.render_page([], 2, None, None, companies=simulador.COMPANIES)
+    page = web.render_page([], 2, "", None, companies=simulador.COMPANIES)
     assert '<option value="2" selected>Transportes Cóndor</option>' in page
 
 

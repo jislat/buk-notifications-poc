@@ -36,8 +36,9 @@ datos faltantes, una transacción que se revierte, canales apagados, la jerarqu�
 que muere. El resultado se actualiza solo: un panel muestra cuándo cada aviso está en cola, enviándose y enviado. El
 proveedor simulado tarda 1 segundo para que se alcance a ver (`FAKE_LATENCY_SECONDS`).
 
-**Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el recorrido
-de cada envío. Las empresas son ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el
+**Historial visual:** abre <http://localhost:8000>. Los filtros por empresa, persona (nombre, dirección o número)
+y estado se aplican al cambiarlos, y cada envío muestra su recorrido. Las empresas y personas son ficticias y están en
+`ejemplo/directorio.py`; la central solo guarda su id. Si el
 puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
 
 El correo es simulado: cada uno queda como HTML en `outbox/`. Para enviar correos reales,
