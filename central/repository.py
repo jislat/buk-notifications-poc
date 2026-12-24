@@ -90,6 +90,7 @@ def record_repeats(
                SELECT d.id, n.idempotency_id IS NOT DISTINCT FROM %s AS same_id
                FROM notifications n JOIN deliveries d ON d.notification_id = n.id
                WHERE n.company_id = r.company_id AND n.recipient_id = p.recipient_id AND n.type_key = r.type_key
+                 AND n.failed_at IS NULL
                  AND (n.idempotency_id = %s OR n.event_key = p.event_key AND n.event_day = %s)
                ORDER BY same_id DESC, d.id LIMIT 1
            ) AS previous
@@ -180,6 +181,9 @@ def claim(conn: psycopg.Connection, limit: int) -> list[ClaimedDelivery]:
 def over_daily_limit(conn: psycopg.Connection, delivery_id: int) -> int | None:
     """Ocupa un cupo del día para el aviso. Devuelve el límite si ya no quedan.
 
+    Se reserva antes de enviar, para no exceder el límite con varios workers, y
+    `release_if_failed` lo devuelve si no sale por ningún canal: solo cuentan los que llegan.
+
     Cuenta avisos, no entregas: el segundo canal, el respaldo y los reintentos
     de un mismo aviso usan el cupo que ya tiene.
     """
@@ -252,6 +256,7 @@ def finish(
         )
         if updated and status in ("skipped", "failed"):
             activate_fallback(conn, delivery, detail)
+            release_if_failed(conn, delivery)
         elif updated and status == "sent":
             close_fallbacks(conn, delivery)
     return updated
@@ -300,6 +305,25 @@ def activate_fallback(
            INSERT INTO delivery_events (delivery_id, event, detail)
            SELECT id, 'activated', %(why)s FROM next""",
         {"id": delivery.message.delivery_id, "why": f"reemplaza a {delivery.channel}: {reason}"},
+    )
+
+
+def release_if_failed(conn: psycopg.Connection, delivery: ClaimedDelivery) -> None:
+    """Si el aviso falló por todos sus canales, devuelve el cupo del día y permite volver a pedirlo."""
+    # Con la fila tomada, dos workers que terminan a la vez los canales de un aviso se ven entre sí
+    row = conn.execute(
+        """SELECT id FROM notifications
+           WHERE id = (SELECT notification_id FROM deliveries WHERE id = %s) FOR UPDATE""",
+        (delivery.message.delivery_id,),
+    ).fetchone()
+    assert row
+    conn.execute(
+        """UPDATE notifications SET failed_at = now(), counted_at = NULL
+           WHERE id = %(id)s
+             AND EXISTS (SELECT FROM deliveries WHERE notification_id = %(id)s AND status = 'failed')
+             AND NOT EXISTS (SELECT FROM deliveries WHERE notification_id = %(id)s
+                             AND status IN ('standby', 'pending', 'processing', 'sent', 'delivered'))""",
+        {"id": row[0]},
     )
 
 

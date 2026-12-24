@@ -72,3 +72,53 @@ def test_varios_workers_no_exceden_el_limite(conn, monkeypatch):
     with ThreadPoolExecutor(4) as workers:
         list(workers.map(one_worker, range(4)))
     assert rows(conn, COUNT) == [("sent", 3), ("skipped", 17)]
+
+
+def test_solo_cuentan_los_que_salen(conn, work, monkeypatch):
+    """Un aviso que falla por todos sus canales devuelve el cupo."""
+    monkeypatch.setattr(config, "RETRY_BASE_SECONDS", 0)
+    repository.set_daily_limit(conn, 1, 1)
+    caido = Recipient(1, 1, "Ana", {"email": "temporal@example.com"})
+    definition(key="falla").send([caido], conn=conn, idempotency_id=uuid4())
+    while work():
+        conn.execute("UPDATE deliveries SET next_attempt_at = now()")
+    for key in ("sale", "excede"):
+        definition(key=key).send([ANA], conn=conn, idempotency_id=uuid4())
+        work()
+    assert rows(conn, "SELECT type_key, d.status FROM deliveries d JOIN notifications n ON n.id = notification_id "
+                      "ORDER BY d.id") == [("falla", "failed"), ("sale", "sent"), ("excede", "skipped")]
+
+
+def test_mientras_se_reintenta_el_cupo_sigue_reservado(conn, work):
+    repository.set_daily_limit(conn, 1, 1)
+    caido = Recipient(1, 1, "Ana", {"email": "temporal@example.com"})
+    definition(key="reintenta").send([caido], conn=conn, idempotency_id=uuid4())
+    work()
+    definition(key="otra").send([ANA], conn=conn, idempotency_id=uuid4())
+    work()
+    assert rows(conn, COUNT) == [("pending", 1), ("skipped", 1)]
+
+
+def test_si_sale_por_un_canal_cuenta(conn, work, monkeypatch):
+    monkeypatch.setattr(config, "MAX_ATTEMPTS", 1)
+    repository.set_daily_limit(conn, 1, 1)
+    person = Recipient(1, 1, "Luisa", {"email": "temporal@example.com", "slack": "U"})
+    definition(category="survey").send([person], conn=conn, idempotency_id=uuid4())
+    work()
+    assert rows(conn, COUNT) == [("failed", 1), ("sent", 1)]
+    assert rows(conn, "SELECT counted_at IS NOT NULL, failed_at FROM notifications") == [(True, None)]
+
+
+def test_dos_workers_que_fallan_a_la_vez_devuelven_el_cupo(conn):
+    person = Recipient(1, 1, "Luisa", {"email": "temporal@example.com", "slack": "U"})
+    for turn in range(20):
+        definition(key=f"k{turn}", category="survey").send([person], conn=conn, idempotency_id=uuid4())
+        taken = repository.claim(conn, 10)
+
+        def fail(delivery):
+            with psycopg.connect(config.DATABASE_URL, autocommit=True) as own:
+                repository.finish(own, delivery, "failed", detail="x")
+
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(fail, taken))
+    assert rows(conn, "SELECT count(*) FROM notifications WHERE failed_at IS NULL") == [(0,)]

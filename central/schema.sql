@@ -37,8 +37,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     limited      boolean NOT NULL DEFAULT true,  -- falso si es crítica: no cuenta para el límite diario
     counted_at   timestamptz,                    -- cuándo ocupó un cupo del día
     idempotency_id uuid,                         -- lo entrega quien llama; igual en cada reintento
-    -- Evita duplicados aunque send() se llame dos veces a la vez
-    CONSTRAINT notifications_once UNIQUE (company_id, type_key, recipient_id, event_key, event_day)
+    failed_at    timestamptz                     -- falló por todos sus canales: no gasta cupo y se puede volver a pedir
 );
 CREATE INDEX IF NOT EXISTS notifications_history
     ON notifications (company_id, recipient_id, created_at DESC);
@@ -74,21 +73,20 @@ ALTER TABLE notifications
     ADD COLUMN IF NOT EXISTS event_day date,
     ADD COLUMN IF NOT EXISTS limited boolean NOT NULL DEFAULT true,
     ADD COLUMN IF NOT EXISTS counted_at timestamptz,
-    ADD COLUMN IF NOT EXISTS idempotency_id uuid;
+    ADD COLUMN IF NOT EXISTS idempotency_id uuid,
+    ADD COLUMN IF NOT EXISTS failed_at timestamptz;
 UPDATE notifications SET event_day = (created_at AT TIME ZONE 'America/Santiago')::date WHERE event_day IS NULL;
-DO $$ BEGIN
-    IF NOT EXISTS (SELECT FROM pg_constraint WHERE conname = 'notifications_once') THEN
-        ALTER TABLE notifications
-            ALTER COLUMN event_day SET NOT NULL,
-            ADD CONSTRAINT notifications_once
-                UNIQUE (company_id, type_key, recipient_id, event_key, event_day);
-    END IF;
-END $$;
-ALTER TABLE notifications ALTER COLUMN event_day SET NOT NULL;
-DROP INDEX IF EXISTS notifications_once_by_id;
--- El mismo id no crea dos veces el aviso para una persona, aunque cambien los datos o el día
-CREATE UNIQUE INDEX IF NOT EXISTS notifications_once_by_idempotency_id
-    ON notifications (company_id, type_key, recipient_id, idempotency_id);
+ALTER TABLE notifications
+    ALTER COLUMN event_day SET NOT NULL,
+    DROP CONSTRAINT IF EXISTS notifications_once;
+DROP INDEX IF EXISTS notifications_once_by_id, notifications_once_by_idempotency_id;
+-- Evitan duplicados aunque send() se llame dos veces a la vez. Lo que falló no cuenta: a la persona no le llegó nada.
+-- 1. El mismo id no crea dos veces el aviso para una persona, aunque cambien los datos o el día
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_same_id
+    ON notifications (company_id, type_key, recipient_id, idempotency_id) WHERE failed_at IS NULL;
+-- 2. De respaldo, los mismos datos el mismo día
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_same_data
+    ON notifications (company_id, type_key, recipient_id, event_key, event_day) WHERE failed_at IS NULL;
 ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS fallback_order smallint;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_constraint
@@ -104,6 +102,10 @@ DO $$ BEGIN
         UPDATE deliveries SET status = 'no_address' WHERE status = 'skipped' AND address IS NULL;
     END IF;
 END $$;
+UPDATE notifications n SET failed_at = now(), counted_at = NULL
+WHERE failed_at IS NULL AND EXISTS (SELECT FROM deliveries WHERE notification_id = n.id AND status = 'failed')
+  AND NOT EXISTS (SELECT FROM deliveries WHERE notification_id = n.id
+                  AND status IN ('standby', 'pending', 'processing', 'sent', 'delivered'));
 -- Índice parcial: la cola no recorre el historial ya terminado
 CREATE INDEX IF NOT EXISTS deliveries_queue
     ON deliveries (priority, id) WHERE status IN ('pending', 'processing');

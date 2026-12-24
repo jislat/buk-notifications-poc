@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from ayuda import ANA, definition, rows
-from central import repository
+from central import Recipient, config, repository
 
 
 def test_mismos_datos_el_mismo_dia_es_un_solo_aviso(conn):
@@ -97,12 +97,26 @@ def test_sin_un_uuid_no_guarda_nada(conn, bad):
 def test_actualiza_una_base_de_la_version_anterior(conn):
     definition(key="antes").send([ANA], {"login_id": "a1"}, idempotency_id=uuid4(), conn=conn)
     with conn.transaction():
-        conn.execute("DROP INDEX notifications_once_by_idempotency_id")
+        conn.execute("DROP INDEX notifications_same_id, notifications_same_data")
         conn.execute("ALTER TABLE notifications ALTER COLUMN event_day DROP NOT NULL")
-        conn.execute("ALTER TABLE notifications DROP COLUMN idempotency_id")
+        conn.execute("ALTER TABLE notifications DROP COLUMN idempotency_id, DROP COLUMN failed_at")
         conn.execute("UPDATE notifications SET event_day = NULL")
     repository.create_schema(conn)
     repository.create_schema(conn)
     assert rows(conn, "SELECT count(*) FROM notifications WHERE event_day IS NULL") == [(0,)]
     same = uuid4()
     assert [definition(key=key).send([ANA], idempotency_id=same, conn=conn).created for key in ("k1", "k2")] == [1, 1]
+
+
+def test_lo_que_fallo_se_puede_volver_a_pedir(conn, work, monkeypatch):
+    monkeypatch.setattr(config, "MAX_ATTEMPTS", 1)
+    notification, same = definition(category="general"), uuid4()
+    caido = Recipient(1, 1, "Ana", {"email": "temporal@example.com"})
+    assert notification.send([caido], {"n": 1}, idempotency_id=same, conn=conn).created == 1
+    assert notification.send([caido], {"n": 1}, idempotency_id=same, conn=conn).created == 0  # aún se intenta
+    work()
+    assert notification.send([ANA], {"n": 1}, idempotency_id=same, conn=conn).created == 1  # falló: se permite
+    work()
+    assert notification.send([ANA], {"n": 1}, idempotency_id=same, conn=conn).created == 0  # ya salió
+    assert notification.send([ANA], {"n": 1}, idempotency_id=uuid4(), conn=conn).created == 0
+    assert rows(conn, "SELECT status FROM deliveries ORDER BY id") == [("failed",), ("sent",)]

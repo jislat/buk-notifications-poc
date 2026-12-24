@@ -64,6 +64,7 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 | `event_day` | fecha | Día del aviso. Solo en la PoC: con los cuatro campos anteriores forma la UQ de respaldo, por si llega un id nuevo en cada llamada |
 | `limited` | booleano | Si cuenta para el espaciado. Falso en lo crítico |
 | `counted_at` | fecha y hora | Cuándo ocupó un cupo. Evita contarla dos veces si sale por dos canales o se reintenta |
+| `failed_at` | fecha y hora | Cuándo falló por todos sus canales. Devuelve el cupo y las UQ dejan de contarlo, así se puede volver a pedir |
 | `created_at` | fecha y hora | Cuándo se registró |
 
 ### deliveries

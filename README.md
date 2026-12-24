@@ -125,7 +125,7 @@ falta en la persona y **Fallido** es un rechazo del proveedor o 5 intentos sin �
 
 Cada empresa puede fijar un máximo de avisos al día por persona, sumando a todos los equipos. Lo que excede queda como
 Omitido, con el motivo; no se guarda para el día siguiente. Un aviso cuenta una vez, aunque salga por dos canales o se
-reintente. Lo crítico (`limited=False` en `policy.ROUTES`) no se limita ni cuenta. En la demo, Clínica Araucaria
+reintente. Solo cuentan los que salen: si falla por todos sus canales, devuelve el cupo. Lo crítico (`limited=False` en `policy.ROUTES`) no se limita ni cuenta. En la demo, Clínica Araucaria
 permite 3 y Estudio Lenga, 1.
 
 ### Agregar un canal
@@ -163,7 +163,8 @@ siguientes, sin vencimiento. Lo garantiza una restricción única en la base. Si
   mismo día, también es repetido. Con `send_at` se compara la fecha y hora exactas.
 - **Límite:** un id nuevo y datos distintos es un aviso nuevo.
 
-La repetición queda anotada en el historial, con quién la pidió.
+La repetición queda anotada en el historial, con quién la pidió. Un aviso que falló por todos sus canales no cuenta como
+repetido: se puede volver a pedir, incluso con el mismo id.
 
 **Fecha:** `send(..., send_at=datetime(2026, 12, 28, 15, 0, tzinfo=ZoneInfo("America/Santiago")))`. El texto y la
 dirección quedan fijos al llamar, y todavía no se puede cancelar.
