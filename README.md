@@ -220,6 +220,7 @@ y los workers reciben de ahí. Las definiciones, `send()`, la política y los ca
 
 - [Modelo de datos](docs/modelo-de-datos.md): cada tabla y campo, con ejemplos.
 - [Recurrencia y eventos](docs/recurrencia-y-eventos.md): diseño, no implementado.
+- [Variables y canales](docs/variables-y-canales.md): qué se puede usar en un mensaje, diseño.
 - [Mediciones](docs/mediciones.md): cuánto soporta la PoC en un equipo local.
 - [Historial y simulador](docs/historial-y-simulador.md): capturas.
 
