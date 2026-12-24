@@ -1,6 +1,6 @@
 """Caso de uso de envío: valida, ordena y guarda. Nunca llama a un proveedor."""
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -48,7 +48,9 @@ def enqueue(
         request_id = repository.insert_request(
             conn, people[0].company_id, notification.key, source, triggered_by, data
         )
-        subjects = [(r.id, rendered[r.id][1]) for r in people]
+        # Una hora programada es intencional: 9:00 y 18:00 son dos avisos, no una repetición
+        at = f" @ {send_at.astimezone(timezone.utc).isoformat()}" if send_at else ""
+        subjects = [(r.id, rendered[r.id][1] + at) for r in people]
         created = repository.insert_notifications(
             conn, request_id, subjects, day,
             limited=policy.route_for(notification.category).limited,

@@ -1,6 +1,7 @@
 """La central reconoce sola un aviso repetido, y envíos con fecha y hora."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -53,3 +54,10 @@ def test_sale_recien_en_su_fecha(conn, work):
 def test_la_fecha_necesita_zona_horaria(conn):
     with pytest.raises(ValueError, match="zona horaria"):
         definition().send([ANA], send_at=datetime(2027, 1, 1, 9), conn=conn)
+
+
+def test_programado_a_otra_hora_no_es_repetido(conn):
+    notification = definition()
+    morning = datetime(2027, 1, 4, 9, tzinfo=ZoneInfo("America/Santiago"))
+    hours = [morning, morning, morning.astimezone(timezone.utc), morning.replace(hour=18)]
+    assert [notification.send([ANA], send_at=at, conn=conn).created for at in hours] == [1, 0, 0, 1]
