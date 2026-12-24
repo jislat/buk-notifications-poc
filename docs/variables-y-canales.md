@@ -15,8 +15,8 @@ se puede guardar.
 | `first_name`, `last_name` | Nombre y apellido | Persona | Siempre |
 | `birth_date` | Fecha de nacimiento | Persona | Siempre |
 | `company_name` | Empresa | Empresa | Siempre |
-| `contract.number` | Número de contrato | Contrato | Si el evento trae un contrato |
-| `survey.name`, `survey.deadline` | Nombre y plazo de la encuesta | Encuesta | Si el evento trae una encuesta |
+| `contract_number` | Número de contrato | Contrato | Si el evento trae un contrato |
+| `survey_name`, `survey_deadline` | Nombre y plazo de la encuesta | Encuesta | Si el evento trae una encuesta |
 
 Las de persona y empresa sirven en cualquier mensaje. Las demás dependen del evento, que entrega solo el id:
 
@@ -27,7 +27,7 @@ publish("contract.ready", recipients=[ana], refs={"contract": 123}, idempotency_
 Cada variable se declara una vez, en código, con la consulta que la obtiene:
 
 ```python
-@variable("contract.number", needs="contract")
+@variable("contract_number", needs="contract")
 def contract_number(conn, ids):         # recibe todos los ids del lote: una consulta, no una por persona
     return dict(conn.execute("SELECT id, number FROM contracts WHERE id = ANY(%s)", (ids,)))
 ```
