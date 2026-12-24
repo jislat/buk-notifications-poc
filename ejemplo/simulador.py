@@ -25,7 +25,17 @@ from .casos import CASES, REAL_CASES, Result, run_case, send_as_team, send_real
 from .directorio import COMPANIES, COMPANY, LIMITS, PEOPLE
 
 PAGE = Template((Path(__file__).parent / "simulador.html").read_text(encoding="utf-8"))
-NAV = '<nav><a href="/enviar">Simulador</a> <a href="/">Historial</a></nav>'
+
+
+def top(current: str) -> str:
+    """Barra superior, con la página actual marcada."""
+    links = "".join(
+        f'<a href="{path}"{" aria-current=page" if path == current else ""}>{name}</a>'
+        for path, name in (("/enviar", "Simulador"), ("/", "Historial"))
+    )
+    return f'<nav class="top"><b>Central de notificaciones <span>PoC</span></b>{links}</nav>'
+
+
 # Sin JavaScript, la página se recarga sola
 SCRIPT = (Path(__file__).parent / "simulador.js").read_text(encoding="utf-8")
 LIVE = (
@@ -124,7 +134,7 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
         f'<div class="grid">{real}</div></form>'
         f'<h2>Casos borde</h2><div class="grid">{cases}</div>'
     )
-    return PAGE.substitute(style=web.STYLE, nav=NAV, title="Simulador", refresh="", content=content)
+    return PAGE.substitute(style=web.STYLE, nav=top("/enviar"), title="Simulador", refresh="", content=content)
 
 
 def render_result(conn: psycopg.Connection, result: Result) -> str:
@@ -165,7 +175,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         + f'<p><a href="{result.back}">Volver al simulador</a></p>'
     )
     live = LIVE if active else ""
-    return PAGE.substitute(style=web.STYLE, nav=NAV, title="Resultado", refresh=live, content=content)
+    return PAGE.substitute(style=web.STYLE, nav=top("/enviar"), title="Resultado", refresh=live, content=content)
 
 
 def render_progress(
@@ -223,7 +233,7 @@ def sending_order(conn: psycopg.Connection, result: Result) -> str | None:
 
 
 class Handler(web.Handler):
-    nav = NAV
+    nav = top("/")
     companies = COMPANIES
     people = {id_: person.first_name for id_, person in PEOPLE.items()}
     scripts = f"{web.Handler.scripts} {web.script_hash(SCRIPT)}"

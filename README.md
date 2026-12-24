@@ -87,7 +87,7 @@ En el equipo solo hace falta Docker con Compose v2. Para cambiar una versión, e
 | `central/policy.py` | Qué canales usa cada categoría, su respaldo y cuándo no enviar |
 | `central/repository.py` | Todo el SQL |
 | `central/worker.py` | Toma pendientes, envía y reintenta |
-| `central/web.py` | Historial en el navegador, de solo lectura |
+| `central/web.py` | Historial en el navegador, de solo lectura. Usa las tipografías libres Urbanist y Nunito Sans (`central/fonts/`) |
 | `central/channels/` | Un adaptador por canal |
 | `central/schema.sql` | Modelo de datos. Cada tabla y campo se explica en [`docs/modelo-de-datos.md`](docs/modelo-de-datos.md) |
 | `ejemplo/` | Módulos del monolito que usan la central, demo y simulador |

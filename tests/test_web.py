@@ -72,3 +72,10 @@ def test_rechaza_lo_que_no_corresponde(get, path, options, code):
     with pytest.raises(urllib.error.HTTPError) as error:
         get(path, **options)
     assert error.value.code == code
+
+
+def test_entrega_solo_las_tipografias_que_existen(get, monkeypatch):
+    monkeypatch.setitem(web.FONTS, "/fonts/prueba.woff2", b"abc")
+    assert get("/fonts/prueba.woff2") == "abc"
+    with pytest.raises(urllib.error.HTTPError):
+        get("/fonts/../web.py")

@@ -24,6 +24,7 @@ log = logging.getLogger("central.web")
 PAGE = Template((Path(__file__).parent / "web.html").read_text(encoding="utf-8"))
 STYLE = (Path(__file__).parent / "web.css").read_text(encoding="utf-8")
 SCRIPT = (Path(__file__).parent / "web.js").read_text(encoding="utf-8")
+FONTS = {f"/fonts/{path.name}": path.read_bytes() for path in (Path(__file__).parent / "fonts").glob("*.woff2")}
 
 STATUSES = {
     "standby": "En reserva",
@@ -131,6 +132,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
+        if url.path in FONTS:
+            return self.respond(200, FONTS[url.path], "font/woff2")
         if url.path != "/":
             return self.respond(404, "No existe")
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
@@ -159,12 +162,14 @@ class Handler(BaseHTTPRequestHandler):
         named = [id_ for id_, name in self.people.items() if plain(person) in plain(name)] if person else []
         return repository.history(conn, company_id, status=status, search=person or None, named=named)
 
-    def respond(self, code: int, body: str) -> None:
-        content = body.encode()
+    def respond(self, code: int, body: str | bytes, kind: str = "text/html; charset=utf-8") -> None:
+        content = body.encode() if isinstance(body, str) else body
         self.send_response(code)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(content)))
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "
+        if kind.startswith("font"):
+            self.send_header("Cache-Control", "max-age=86400")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; "
                          f"connect-src 'self'; script-src {self.scripts}")
         self.end_headers()
         self.wfile.write(content)

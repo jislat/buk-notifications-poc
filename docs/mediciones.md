@@ -6,7 +6,7 @@ Respaldo del requisito 9 y del máximo de 1.000 personas por llamada.
 | --- | --- |
 | 200 llamadas a `send()` a la vez, con 10 conexiones | Unas 2.000 por segundo (se piden 139) |
 | 8.000 correos simulados de 200 ms, con 3 workers | 29,1 s (275 por segundo), sin repetidos |
-| Pruebas automáticas | 96 de 96 |
+| Pruebas automáticas | 97 de 97 |
 
 ## Cuánto tarda `send()` según las personas
 
