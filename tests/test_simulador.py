@@ -111,3 +111,10 @@ def test_solo_muestra_las_personas_de_la_empresa():
     page = simulador.render_simulator(set(), {}, company=2)
     assert "Elena" in page and "Tomás" in page
     assert "Ana" not in page.split("<h2>Correo real</h2>")[0]
+
+
+def test_el_historial_vacio_lleva_al_simulador_de_esa_empresa():
+    page = web.render_page([], 2, "", None, start=simulador.Handler.start(None, 2))
+    assert 'href="/enviar?company=2"' in page
+    filtered = web.render_page([], 2, "ana", None, start=simulador.Handler.start(None, 2))
+    assert "No hay envíos con estos filtros" in filtered and "/enviar?company=2" not in filtered

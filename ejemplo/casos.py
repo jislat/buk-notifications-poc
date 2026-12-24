@@ -257,7 +257,7 @@ def send_real(key: str, address: str) -> Result:
 CASES: dict[str, Case] = {
     "spam": Case("Spam: seis equipos a la vez",
         "Sin límite, la misma persona recibe los seis correos.", spam(company_id=1)),
-    "antispam": Case("Los mismos seis, con límite diario",
+    "antispam": Case("Spam: seis equipos a la vez, con límite",
         "La empresa permite 3 al día: llegan 3 y la alerta crítica, que no se limita. Los otros 2 se omiten.",
         spam(company_id=3)),
     "repetida": Case("Llamar dos veces por error",

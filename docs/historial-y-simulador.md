@@ -6,13 +6,14 @@ Capturas de la PoC, con los datos de la demo.
 
 Página de solo lectura, en `localhost:8000`. Filtra por empresa, persona y estado, y el resultado se actualiza al
 cambiar cada filtro. A la persona se la busca por nombre, dirección o número. Al abrir un envío se ve su contenido,
-quién lo originó y su recorrido.
+quién lo originó y su recorrido. Parte vacío, con un botón para simular el primer envío de la empresa elegida.
 
 ![Historial de notificaciones](historial.png)
 
 ## Simulador
 
-En `localhost:8000/enviar`. Provoca dieciocho casos borde. En este, seis equipos escriben a la vez a una persona y la
+En `localhost:8000/enviar`. Envía como cada equipo y provoca tres casos: spam con límite, proveedor caído y
+canales apagados. En este, seis equipos escriben a la vez a una persona y la
 empresa permite 3 avisos al día: se omiten 2 y la alerta crítica sale igual.
 
 ![Seis equipos a la vez con límite diario](limite-diario.png)

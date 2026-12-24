@@ -87,8 +87,7 @@ def render_row(
   </summary>
   <div class="detail">
     <section><h3>Contenido</h3><p>{escape(row['payload']['body'])}</p></section>
-    <section><h3>Origen</h3><p>{text.get('source', '-')}, por {text.get('triggered_by', '-')}</p>
-      <h3>Tema</h3><p>{text['event_key'] or 'sin datos'}</p></section>
+    <section><h3>Origen</h3><p>{text.get('source', '-')}, por {text.get('triggered_by', '-')}</p></section>
     <section><h3>Recorrido</h3><ol>{events}</ol>
       <p>Intentos: {row['attempts']}{f' · {reason}' if reason else ''}</p>{receipt}</section>
   </div>
@@ -98,7 +97,11 @@ def render_row(
 def render_page(
     rows: list[dict[str, Any]], company_id: int, person: str, status: str | None,
     nav: str = "", companies: Mapping[int, str] | None = None, people: Mapping[int, str] | None = None,
+    start: str = "",
 ) -> str:
+    """`start` se muestra cuando la empresa aún no tiene envíos."""
+    empty = f'<div class="empty">{start}</div>' if start and not person and not status else (
+        '<p class="empty">No hay envíos con estos filtros.</p>')
     if companies:
         chosen = "".join(
             f'<option value="{key}"{" selected" if key == company_id else ""}>{escape(name)}</option>'
@@ -119,7 +122,7 @@ def render_page(
         script=SCRIPT,
         options=options,
         count=f"{len(rows)} envío{'' if len(rows) == 1 else 's'}" + (" (los más recientes)" if len(rows) == 100 else ""),
-        rows="\n".join(render_row(row, people=people) for row in rows) or '<p class="empty">No hay envíos con estos filtros.</p>',
+        rows="\n".join(render_row(row, people=people) for row in rows) or empty,
     )
 
 
@@ -150,8 +153,12 @@ class Handler(BaseHTTPRequestHandler):
         with repository.connect() as conn:
             rows = self.search(conn, company_id, person, status)
         self.respond(200, render_page(
-            rows, company_id, person, status, self.nav, self.companies, self.people
+            rows, company_id, person, status, self.nav, self.companies, self.people, self.start(company_id)
         ))
+
+    def start(self, company_id: int) -> str:
+        """Qué mostrar si la empresa aún no tiene envíos."""
+        return "<p>Esta empresa aún no tiene envíos.</p>"
 
     def search(
         self, conn: psycopg.Connection, company_id: int, person: str, status: str | None

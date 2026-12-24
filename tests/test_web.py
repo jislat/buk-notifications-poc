@@ -34,7 +34,7 @@ def test_filtra_por_empresa_persona_y_estado(conn, work, get):
     assert "ana@example.com" in get("/") and "pedro@example.com" in get("/")
     assert "pedro@example.com" not in get("/?company=1&person=1&status=")
     assert "ana@example.com" not in get("/?status=pending")
-    assert "No hay envíos" in get("/?company=2")
+    assert "aún no tiene envíos" in get("/?company=2")
 
 
 def test_escapa_el_contenido(conn, get):

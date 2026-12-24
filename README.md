@@ -22,24 +22,33 @@ BirthNotification.send(recipients=[ana, pedro])
 Requiere Docker. En un Mac con Homebrew, `./verificar.sh` lo instala si falta, levanta todo y lo prueba.
 
 ```bash
-docker compose --profile tools build                      # construye las imágenes
-docker compose up -d                                      # base de datos, worker y web
+docker compose --profile tools build   # construye las imágenes
+docker compose up -d                   # base de datos, worker y web
+```
+
+## Cómo usarla
+
+El historial parte vacío: se llena con lo que envíes.
+
+1. Abre el **simulador** en <http://localhost:8000/enviar>, elige una empresa y envía como uno de sus equipos.
+2. Mira el envío en vivo: en cola, enviándose y enviado.
+3. Prueba los casos borde: spam con límite diario, proveedor caído y canales apagados.
+4. Revisa el **historial** en <http://localhost:8000>. Filtra por empresa, persona y estado, y abre un envío para ver su
+   recorrido.
+
+Otros quince casos, como una clave vencida o un worker que muere, están en `ejemplo/casos.py` y se prueban en `tests/`.
+El proveedor simulado tarda 1 segundo para que se alcance a ver (`FAKE_LATENCY_SECONDS`). Las empresas y personas son
+ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el puerto está ocupado, usa
+`WEB_PORT=8001 docker compose up -d`.
+
+También se puede usar por consola:
+
+```bash
 docker compose run --rm app python -m ejemplo.demo        # encola ejemplos
 docker compose logs -f worker                             # ver el procesamiento
 docker compose run --rm app python -m ejemplo history 1 1 # auditoría de Ana
 docker compose run --rm app python -m ejemplo history 1 3 # Luisa, con reintentos
 ```
-
-**Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: spam de varios
-equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, clave vencida, envío programado,
-datos faltantes, una transacción que se revierte, canales apagados, la jerarquía de respaldo, prioridades y un worker
-que muere. El resultado se actualiza solo: un panel muestra cuándo cada aviso está en cola, enviándose y enviado. El
-proveedor simulado tarda 1 segundo para que se alcance a ver (`FAKE_LATENCY_SECONDS`).
-
-**Historial visual:** abre <http://localhost:8000>. Los filtros por empresa, persona (nombre, dirección o número)
-y estado se aplican al cambiarlos, y cada envío muestra su recorrido. Las empresas y personas son ficticias y están en
-`ejemplo/directorio.py`; la central solo guarda su id. Si el
-puerto está ocupado, usa `WEB_PORT=8001 docker compose up -d`.
 
 El correo es simulado: cada uno queda como HTML en `outbox/`. Para enviar correos reales,
 copia `.env.example` a `.env`, completa los datos de SendGrid y repite `docker compose up -d`.
@@ -137,7 +146,8 @@ Las definiciones no cambian. Por ejemplo, para Teams, en `ejemplo/canales.py`:
 2. Asignarlo a una categoría: `ROUTES["celebration"] = Route(("email", "teams"))`.
 3. Entregar la dirección: `person(1, "Ana", email="...", teams="ana")`, en `ejemplo/directorio.py`.
 
-Después, `docker compose restart worker web`.
+Al guardar, el worker y la web se reinician solos. Si el cambio tiene un error, sigue corriendo la versión anterior y el
+error aparece en `docker compose logs worker web`.
 
 ## Repetidos y fecha de envío
 

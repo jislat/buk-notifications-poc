@@ -42,6 +42,7 @@ LIVE = (
     '<noscript><meta http-equiv="refresh" content="2"></noscript>'
     f'<script type="module">{SCRIPT}</script>'
 )
+SHOWN_CASES = ("antispam", "proveedor", "jerarquia")  # los demás de CASES se prueban en tests/
 SHOWN = 8  # envíos que se muestran abiertos en el resultado
 
 TEAMS = {
@@ -67,6 +68,12 @@ ROUTES_TEXT = {
     "clima": "Sale por correo y Slack a la vez.",
     "seguridad": "Sale por correo. Si no se puede: WhatsApp y después SMS.",
 }
+
+STEPS = (
+    '<ol class="steps"><li><b>Elige una empresa</b> y envía como uno de sus equipos.</li>'
+    "<li><b>Mira el envío en vivo</b>: en cola, enviándose y enviado.</li>"
+    '<li><b>Revisa el historial</b>, donde queda todo registrado.</li></ol>'
+)
 
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
 
@@ -104,7 +111,7 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
   <h3>{case.title}</h3><p>{case.expected}</p>
   <button name="case" value="{key}">Probar</button>
 </form>"""
-        for key, case in CASES.items()
+        for key, case in ((key, CASES[key]) for key in SHOWN_CASES)
     )
     switches = "".join(
         f"""<form class="channel" method="post" action="/enviar">
@@ -126,13 +133,16 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
         for key, (title, expected) in REAL_CASES.items()
     )
     content = (
-        f'<h1>Simulador de envíos</h1><div class="switches">{switches}</div>'
+        f'<h1>Simulador de envíos</h1>{STEPS}'
         f'<h2>Enviar como un equipo</h2><nav class="tabs" aria-label="Empresa">{tabs}</nav>'
         f'<p>Empresa {COMPANIES[company]}: {limit}.</p><div class="grid">{teams}</div>'
         f'<h2>Correo real</h2><form class="card" method="post" action="/enviar"><p>{provider}</p>'
         f'<label>Tu correo <input name="address" type="email" required placeholder="tu@correo.com"></label>'
         f'<div class="grid">{real}</div></form>'
-        f'<h2>Casos borde</h2><div class="grid">{cases}</div>'
+        f'<h2>Casos borde</h2><p>Cada botón provoca un problema y muestra cómo responde la central.</p>'
+        f'<div class="grid">{cases}</div>'
+        f'<h2>Canales</h2><p>Apaga uno y envía: el aviso espera en la cola o usa su canal de respaldo.</p>'
+        f'<div class="switches">{switches}</div>'
     )
     return PAGE.substitute(style=web.STYLE, nav=top("/enviar"), title="Simulador", refresh="", content=content)
 
@@ -172,7 +182,8 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
         + (render_progress(counts, retrying, real, paused, due[0] if due else None) if counts else "")
         + "\n".join(web.render_row(row, opened=True) for row in rows)
-        + f'<p><a href="{result.back}">Volver al simulador</a></p>'
+        + f'<p class="next"><a class="button" href="/?company={result.company_id}">Ver el historial de '
+          f'{COMPANIES[result.company_id]}</a> <a href="{result.back}">Volver al simulador</a></p>'
     )
     live = LIVE if active else ""
     return PAGE.substitute(style=web.STYLE, nav=top("/enviar"), title="Resultado", refresh=live, content=content)
@@ -237,6 +248,14 @@ class Handler(web.Handler):
     companies = COMPANIES
     people = {id_: person.first_name for id_, person in PEOPLE.items()}
     scripts = f"{web.Handler.scripts} {web.script_hash(SCRIPT)}"
+
+    def start(self, company_id: int) -> str:
+        name = COMPANIES[company_id]
+        return (
+            f"<h2>{name} aún no tiene envíos</h2>"
+            "<p>El historial se llena con lo que envíes desde el simulador.</p>"
+            f'<a class="button" href="/enviar?company={company_id}">Simular un envío de {name}</a>'
+        )
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
