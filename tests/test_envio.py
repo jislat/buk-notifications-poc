@@ -78,5 +78,6 @@ def test_muchas_llamadas_a_la_vez_reutilizan_pocas_conexiones(conn):
     with ThreadPoolExecutor(200) as threads:
         created = [s.created for s in threads.map(lambda p: BirthNotification.send([p], YEAR), people)]
     assert created == [1] * 400
-    [(used,)] = rows(conn, "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'central'")
+    [(used,)] = rows(conn, """SELECT count(*) FROM pg_stat_activity
+                              WHERE application_name = 'central' AND datname = current_database()""")
     assert 0 < used <= config.POOL_SIZE
