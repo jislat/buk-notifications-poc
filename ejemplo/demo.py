@@ -3,6 +3,7 @@
 Solo encola. Los envíos los hace el worker, en otro proceso.
 """
 from datetime import date
+from uuid import uuid4
 
 from central import repository
 
@@ -25,7 +26,7 @@ def main() -> None:
     print("3. Encuesta y aviso en la misma transacción")
     with repository.connect() as conn:
         survey_id = clima.create_survey(
-            conn, "Clima 2026", "2026-12-31", [ana, pedro], user="jefa@example.com"
+            conn, "Clima 2026", "2026-12-31", [ana, pedro], user="jefa@example.com", idempotency_id=uuid4()
         )
     print(f"   Encuesta {survey_id} creada con sus avisos")
 

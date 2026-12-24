@@ -1,4 +1,6 @@
 """Varios canales y jerarquía de respaldo."""
+from uuid import uuid4
+
 import pytest
 
 from ayuda import definition, rows
@@ -32,7 +34,7 @@ def test_un_respaldo_inexistente_falla_al_iniciar(monkeypatch):
 
 def alert(conn, **addresses):
     notification = definition(category="security")
-    notification.send([Recipient(1, 1, "Ana", addresses)], conn=conn)
+    notification.send([Recipient(1, 1, "Ana", addresses)], conn=conn, idempotency_id=uuid4())
 
 
 def test_baja_por_la_jerarquia_y_se_detiene_al_enviar(conn, work):

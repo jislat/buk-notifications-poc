@@ -17,7 +17,8 @@ on_event("course.progressed",                # por evento de negocio
     min_interval=timedelta(days=3))          # frecuencia máxima por persona
 
 publish("course.progressed",                 # lo llama el módulo, donde guarda el avance
-    recipients=[ana], data={"course": "Excel"}, conn=conn)
+    recipients=[ana], data={"course": "Excel"},
+    idempotency_id=form_id, conn=conn)
 ```
 
 `publish()` va una sola vez, en la función donde se guarda la entidad. Así el aviso se lanza igual si la acción vino de la
@@ -40,7 +41,8 @@ Un proceso toma las programaciones vencidas, llama a `send()` con la ocasión en
 fecha:
 
 ```python
-ReminderNotification.send(audience(), {"occurrence": "2027-01-04T06:00"}, send_at=occurrence)
+ReminderNotification.send(audience(), {"occurrence": "2027-01-04T06:00"}, send_at=occurrence,
+                          idempotency_id=uuid5(schedule_id, "2027-01-04T06:00"))
 ```
 
 - **Una fila por programación:** guarda la regla y `next_run_at`, que avanza después de cada envío. Lo ya emitido queda en
@@ -48,7 +50,7 @@ ReminderNotification.send(audience(), {"occurrence": "2027-01-04T06:00"}, send_a
 - **Calendario:** las fechas de una semana, un mes o un año se calculan desde la regla, sin guardarlas. Las de 1.000
   programaciones en un año tomaron 0,2 segundos.
 - **Excepciones:** omitir o mover una sola ocasión se guarda en una tabla aparte, sin cambiar la regla.
-- **Sin duplicados:** la ocasión es parte de los datos. Repetir el proceso no repite el aviso, y la ventana de repetidos no
+- **Sin duplicados:** el `idempotency_id` se deriva de la programación y la ocasión. Repetir el proceso no repite el aviso ni
   frena la ocasión siguiente.
 - **Tras una caída:** sale solo la última ocasión perdida, no todas las atrasadas.
 - **Frecuencia máxima:** antes de llamar a `send()`, se revisa el último aviso de ese tipo a la persona.

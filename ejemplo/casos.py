@@ -1,9 +1,9 @@
 """Casos borde del simulador. Cada uno usa la central igual que un módulo real."""
 import re
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from uuid import UUID, uuid4
 
 import psycopg
 
@@ -42,12 +42,12 @@ class Case:
     run: Callable[[psycopg.Connection, Result], None]
 
 
-def login_id() -> str:
-    return uuid.uuid4().hex[:8]
+def login_id() -> UUID:
+    return uuid4()
 
 
 def new_id() -> int:
-    return uuid.uuid4().int % 10**12 + 1000
+    return uuid4().int % 10**12 + 1000
 
 
 def survey_request(conn: psycopg.Connection, survey_id: int) -> int:
@@ -94,13 +94,13 @@ def spam(company_id: int) -> Callable[[psycopg.Connection, Result], None]:
         target = Recipient(new_id(), company_id, "Valentina", {"email": "valentina@example.com"})
         summaries = at_once({
             "Beneficios": lambda: otros_equipos.BenefitNotification.send(
-                [target], {"benefit": "Gimnasio"}, source="beneficios"),
+                [target], {"benefit": "Gimnasio"}, idempotency_id=uuid4(), source="beneficios"),
             "Vacaciones": lambda: otros_equipos.VacationNotification.send(
-                [target], {"days": 5, "year": 2026}, source="vacaciones"),
+                [target], {"days": 5, "year": 2026}, idempotency_id=uuid4(), source="vacaciones"),
             "Capacitación": lambda: otros_equipos.CourseNotification.send(
-                [target], {"course": "Primeros auxilios"}, source="capacitacion"),
+                [target], {"course": "Primeros auxilios"}, idempotency_id=uuid4(), source="capacitacion"),
             "Comunicaciones": lambda: otros_equipos.NewsNotification.send(
-                [target], {"month": "diciembre"}, source="comunicaciones"),
+                [target], {"month": "diciembre"}, idempotency_id=uuid4(), source="comunicaciones"),
             "Personas": lambda: personas.celebrate_birthdays([target], date(2026, 1, 1)),
             "Seguridad (crítica)": lambda: seguridad.alert_new_login([target], "Lima", login_id()),
         })
@@ -124,7 +124,7 @@ def no_address(conn: psycopg.Connection, result: Result) -> None:
 def missing_data(conn: psycopg.Connection, result: Result) -> None:
     before = counts(conn)
     try:
-        otros_equipos.VacationNotification.send([ana], {}, conn=conn)  # falta `days`
+        otros_equipos.VacationNotification.send([ana], {}, idempotency_id=uuid4(), conn=conn)  # falta `days`
     except MissingVariables as error:
         result.lines.append(f"send() falló: {error}")
     result.lines += [f"Antes: {before}", f"Después: {counts(conn)}"]
@@ -134,7 +134,7 @@ def business_rollback(conn: psycopg.Connection, result: Result) -> None:
     before = counts(conn)
     try:
         with conn.transaction():
-            clima.create_survey(conn, "Encuesta fallida", "2026-12-31", [ana, pedro], "jefa@example.com")
+            clima.create_survey(conn, "Encuesta fallida", "2026-12-31", [ana, pedro], "jefa@example.com", uuid4())
             result.lines.append(f"Dentro de la transacción: {counts(conn)}")
             raise RuntimeError("falla posterior")
     except RuntimeError as error:
@@ -149,7 +149,7 @@ def channel_off(conn: psycopg.Connection, result: Result) -> None:
 
 
 def several_channels(conn: psycopg.Connection, result: Result) -> None:
-    survey_id = clima.create_survey(conn, "Clima 2026", "2026-12-31", [ana, pedro], "jefa@example.com")
+    survey_id = clima.create_survey(conn, "Clima 2026", "2026-12-31", [ana, pedro], "jefa@example.com", uuid4())
     result.request_ids.append(survey_request(conn, survey_id))
     result.lines.append("El equipo Clima solo llamó a send(): no eligió los canales")
 
@@ -173,13 +173,14 @@ def expired_key(conn: psycopg.Connection, result: Result) -> None:
     """Deja el correo como si SendGrid hubiera rechazado la clave. Al vencer la pausa, ya funciona."""
     repository.pause_channel(conn, "email", 8, "HTTP 401 simulado: clave vencida")
     result.add("send()", personas.BirthNotification.send(
-        [person(new_id(), "Valentina", email="valentina@example.com")], {"year": 2026}, source="personas", conn=conn))
+        [person(new_id(), "Valentina", email="valentina@example.com")], {"year": 2026}, idempotency_id=uuid4(),
+        source="personas", conn=conn))
 
 
 def scheduled(conn: psycopg.Connection, result: Result) -> None:
     send_at = datetime.now(timezone.utc) + timedelta(seconds=10)
     result.add("send(send_at=...)", personas.BirthNotification.send(
-        [person(new_id(), "Valentina", email="valentina@example.com")], {"year": 2026},
+        [person(new_id(), "Valentina", email="valentina@example.com")], {"year": 2026}, idempotency_id=uuid4(),
         source="personas", send_at=send_at, conn=conn))
 
 
@@ -187,7 +188,8 @@ def urgent_first(conn: psycopg.Connection, result: Result) -> None:
     first = new_id()  # personas nuevas en cada prueba
     crowd = [person(first + i, f"Persona {i}", email=f"p{i}@example.com") for i in range(300)]
     with conn.transaction():  # el worker ve todo a la vez
-        birthdays = personas.BirthNotification.send(crowd, {"year": 2026}, source="personas", conn=conn)
+        birthdays = personas.BirthNotification.send(crowd, {"year": 2026}, idempotency_id=uuid4(),
+                                                    source="personas", conn=conn)
         result.add("Primero, 300 cumpleaños", birthdays)
         result.add("Después, la alerta", seguridad.alert_new_login([pedro], "Madrid", login_id(), conn))
     result.request_ids.reverse()  # la alerta es la que se muestra
@@ -242,9 +244,9 @@ def send_real(key: str, address: str) -> Result:
     calls: dict[str, dict[str, Callable[[], SendSummary]]] = {
         "equipos": {
             "Beneficios": lambda: otros_equipos.BenefitNotification.send(
-                [person], {"benefit": "Gimnasio"}, source="beneficios"),
+                [person], {"benefit": "Gimnasio"}, idempotency_id=uuid4(), source="beneficios"),
             "Vacaciones": lambda: otros_equipos.VacationNotification.send(
-                [person], {"days": 5, "year": date.today().year}, source="vacaciones"),
+                [person], {"days": 5, "year": date.today().year}, idempotency_id=uuid4(), source="vacaciones"),
         },
         "repetido": {"Servidor A": birthday, "Servidor B": birthday},
         "uno": {"Personas": birthday},
@@ -310,18 +312,20 @@ def run_case(key: str) -> Result:
 
 
 def send_as_team(
-    team: str, people: list[Recipient], text: str, send_at: datetime | None = None
+    team: str, people: list[Recipient], text: str, send_at: datetime | None = None,
+    form_id: UUID | None = None,
 ) -> Result:
-    """Envío libre: lo que haría cada equipo desde su módulo."""
+    """Envío libre: lo que haría cada equipo desde su módulo. `form_id` nace al abrir el formulario."""
+    form_id = form_id or uuid4()
     names = ", ".join(person.first_name for person in people) or "nadie"
     result = Result(f"Envío del equipo {team.capitalize()}", f"Destinatarios: {names}.")
     with psycopg.connect(repository.config.DATABASE_URL, autocommit=True) as conn:
         if team == "personas":
-            result.add("send()", personas.celebrate_birthdays(people, date(int(text), 1, 1), send_at))
+            result.add("send()", personas.celebrate_birthdays(people, date(int(text), 1, 1), send_at, form_id))
         elif team == "clima":
-            survey_id = clima.create_survey(conn, text, "2026-12-31", people, "simulador")
+            survey_id = clima.create_survey(conn, text, "2026-12-31", people, "simulador", form_id)
             result.request_ids.append(survey_request(conn, survey_id))
-            result.lines.append(f"Encuesta {survey_id} creada junto con sus avisos")
+            result.lines.append(f"Encuesta {survey_id} creada")
         else:
-            result.add("send()", seguridad.alert_new_login(people, text, login_id(), conn))
+            result.add("send()", seguridad.alert_new_login(people, text, form_id, conn))
     return result

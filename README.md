@@ -12,7 +12,7 @@ BirthNotification = define_notification(
     priority="low",
 )
 
-BirthNotification.send(recipients=[ana, pedro])
+BirthNotification.send(recipients=[ana, pedro], idempotency_id=form_id)  # UUID de quien llama
 ```
 
 `send()` guarda y retorna. Un worker aparte hace los envíos.
@@ -151,15 +151,17 @@ error aparece en `docker compose logs worker web`.
 
 ## Repetidos y fecha de envío
 
-**Repetidos:** la central los reconoce sola, sin que los equipos programen nada. El mismo tipo, a la misma persona, con los
-mismos `data` y el mismo día es un solo aviso. Con `send_at` se compara la fecha y hora exactas: programado para las 9:00
-y las 18:00 son dos avisos. La repetición queda anotada en el historial, con quién la pidió. Si `data`
-lleva algo que siempre cambia, como la hora exacta, no se detecta.
+**Repetidos:** quien llama entrega un `idempotency_id`, un UUID que nace **una vez** en el origen: por ejemplo, al abrir el
+formulario. Si aprietan el botón muchas veces o la red reintenta, llega siempre el mismo id y la central ignora los
+siguientes, sin vencimiento. Lo garantiza una restricción única en la base. Sin un UUID, `send()` falla y no guarda nada.
 
-**Idempotencia por equipo:** para no depender de todos los datos, la definición puede declarar cuál identifica el hecho,
-con `unique_by=("login_id",)`. El mismo id nunca crea otro aviso para esa persona, aunque cambien los demás datos o el
-día; lo garantiza una restricción única en la base. Debe ser el id que ya existe en el negocio: uno nuevo en cada llamada
-nunca se reconocería como repetido. Si viene vacío, `send()` falla y no guarda nada. Ver `ejemplo/seguridad.py`.
+- **Tareas sin botón:** el id se deriva del hecho con `uuid5`, para que salga igual si la tarea corre dos veces. Ver
+  `ejemplo/personas.py`.
+- **Respaldo:** si por error llega un id nuevo en cada llamada, el mismo tipo, a la misma persona, con los mismos `data` y el
+  mismo día, también es repetido. Con `send_at` se compara la fecha y hora exactas.
+- **Límite:** un id nuevo y datos distintos es un aviso nuevo.
+
+La repetición queda anotada en el historial, con quién la pidió.
 
 **Fecha:** `send(..., send_at=datetime(2026, 12, 28, 15, 0, tzinfo=ZoneInfo("America/Santiago")))`. El texto y la
 dirección quedan fijos al llamar, y todavía no se puede cancelar.
@@ -179,10 +181,11 @@ schedule(                              # nueva, por fecha
 on_event("course.progressed", CourseProgressNotification, min_interval=timedelta(days=3))  # nueva, por evento
 
 # Lo que hace por dentro en cada ocasión, con la API de hoy:
-ReminderNotification.send(audience(), {"occurrence": "2027-01-04T06:00"}, send_at=occurrence)
+ReminderNotification.send(audience(), {"occurrence": "2027-01-04T06:00"}, send_at=occurrence,
+                          idempotency_id=uuid5(schedule_id, "2027-01-04T06:00"))
 ```
 
-Como la ocasión va en `data`, si el programador se ejecuta dos veces la segunda se reconoce como repetida.
+Como el id se deriva de la programación y la ocasión, si el programador se ejecuta dos veces la segunda se ignora.
 
 ## Supuestos
 

@@ -1,6 +1,7 @@
 """El proveedor rechaza la clave: el canal se pausa y no se pierde nada."""
 import io
 import urllib.error
+from uuid import uuid4
 
 import pytest
 
@@ -31,7 +32,7 @@ def key(monkeypatch):
 
 
 def test_espera_sin_gastar_intentos_y_sale_al_corregir_la_clave(conn, work, key):
-    BirthNotification.send([JORGE], YEAR, conn=conn)
+    BirthNotification.send([JORGE], YEAR, conn=conn, idempotency_id=uuid4())
     for _ in range(config.MAX_ATTEMPTS + 2):
         assert work() == 1
         assert work() == 0  # en pausa: nadie insiste
@@ -43,7 +44,7 @@ def test_espera_sin_gastar_intentos_y_sale_al_corregir_la_clave(conn, work, key)
 
 
 def test_lo_critico_sale_por_su_respaldo(conn, work, key):
-    definition(category="security").send([JORGE], conn=conn)
+    definition(category="security").send([JORGE], conn=conn, idempotency_id=uuid4())
     work()
     work()
     assert rows(conn, "SELECT channel, status FROM deliveries ORDER BY id") == [

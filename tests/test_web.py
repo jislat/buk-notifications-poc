@@ -4,6 +4,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from urllib.parse import quote
+from uuid import uuid4
 
 import pytest
 
@@ -28,9 +29,9 @@ def get(conn):
 
 
 def test_filtra_por_empresa_persona_y_estado(conn, work, get):
-    BirthNotification.send([ANA], YEAR, conn=conn)
+    BirthNotification.send([ANA], YEAR, conn=conn, idempotency_id=uuid4())
     work()
-    BirthNotification.send([PEDRO], YEAR, conn=conn)
+    BirthNotification.send([PEDRO], YEAR, conn=conn, idempotency_id=uuid4())
     assert "ana@example.com" in get("/") and "pedro@example.com" in get("/")
     assert "pedro@example.com" not in get("/?company=1&person=1&status=")
     assert "ana@example.com" not in get("/?status=pending")
@@ -38,7 +39,7 @@ def test_filtra_por_empresa_persona_y_estado(conn, work, get):
 
 
 def test_escapa_el_contenido(conn, get):
-    definition(title="<script>x</script>", body="&").send([ANA], conn=conn)
+    definition(title="<script>x</script>", body="&").send([ANA], conn=conn, idempotency_id=uuid4())
     page = get("/")
     assert "<script>x" not in page and "&lt;script&gt;x" in page
 
@@ -47,13 +48,13 @@ def test_escapa_el_contenido(conn, get):
     ("ana", True), ("ANA@EXAMPLE", True), ("%", False), ("pedro", False), ("1", True), ("99", False), ("", True),
 ])
 def test_busca_a_la_persona_por_texto(conn, get, person, found):
-    BirthNotification.send([ANA], YEAR, conn=conn)
+    BirthNotification.send([ANA], YEAR, conn=conn, idempotency_id=uuid4())
     assert ("ana@example.com" in get("/?person=" + quote(person))) is found
 
 
 def test_encuentra_por_nombre_sin_tildes_y_aunque_no_tenga_direccion(conn, get, monkeypatch):
     monkeypatch.setattr(web.Handler, "people", {9: "Sofía"})
-    BirthNotification.send([ANA, Recipient(9, 1, "Sofía")], YEAR, conn=conn)
+    BirthNotification.send([ANA, Recipient(9, 1, "Sofía")], YEAR, conn=conn, idempotency_id=uuid4())
     page = get("/?person=sofia")
     assert "sin dirección" in page and "ana@example.com" not in page
 

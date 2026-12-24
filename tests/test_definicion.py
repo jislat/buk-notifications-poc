@@ -8,7 +8,6 @@ from central.definition import DefinitionError
 @pytest.mark.parametrize("changes", [
     {"title": ""}, 
     {"body": "Hola {nombre"}, {"body": "{a.b}"}, {"priority": "urgente"},
-    {"unique_by": ("login id",)}, {"unique_by": "login_id"},
 ])
 def test_definicion_incorrecta_falla_al_iniciar(changes):
     with pytest.raises(DefinitionError):

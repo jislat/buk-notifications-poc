@@ -1,5 +1,6 @@
 """Módulo del equipo Clima: el aviso comparte la transacción del negocio."""
 from collections.abc import Sequence
+from uuid import UUID
 
 import psycopg
 
@@ -20,6 +21,7 @@ def create_survey(
     deadline: str,
     participants: Sequence[Recipient],
     user: str,
+    idempotency_id: UUID,
 ) -> int:
     """La web y la API llaman a esta misma función, así que ambas notifican."""
     with conn.transaction():
@@ -30,6 +32,7 @@ def create_survey(
         SurveyNotification.send(
             recipients=participants,
             data={"survey_id": row[0], "survey_name": name, "deadline": deadline},
+            idempotency_id=idempotency_id,
             source="clima",
             triggered_by=user,
             conn=conn,

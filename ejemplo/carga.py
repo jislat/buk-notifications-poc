@@ -6,6 +6,7 @@ Deja filas en la tabla: usar una base de prueba.
 import argparse
 import time
 from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
 
 from central import Recipient, repository
 
@@ -16,7 +17,7 @@ def calls(start: int, count: int, run: int) -> None:
     """Cada llamada pide una conexión al pool, como un módulo que no entrega la suya."""
     for number in range(start, start + count):
         person = Recipient(number, run, "Ana", {"email": "ana@example.com"})
-        BirthNotification.send([person], {"year": 2026}, source="carga")
+        BirthNotification.send([person], {"year": 2026}, idempotency_id=uuid4(), source="carga")
 
 
 def main() -> None:

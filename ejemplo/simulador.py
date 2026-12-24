@@ -77,10 +77,11 @@ STEPS = (
 )
 
 REPEATED = """<section class="progress none" data-phase="none" role="status">
-  <strong>No se envió: ya se había pedido hoy</strong>
-  <p>Es el mismo aviso, a las mismas personas y con los mismos datos. La central lo reconoce como repetido y lo anota
-  en el historial del envío original.</p>
-  <p>Para crear otro aviso, vuelve y cambia el año, la encuesta o la ciudad.</p>
+  <strong>No se envió: es un aviso repetido</strong>
+  <p>Trae el mismo id que un envío anterior, como al apretar el botón varias veces, o los mismos datos que otro de hoy.
+  La central lo ignora y lo anota en el historial del envío original.</p>
+  <p>Para crear otro aviso, usa «Volver al simulador», que abre un formulario con un id nuevo, y cambia el año, la
+  encuesta o la ciudad.</p>
 </section>"""
 
 RESULTS: dict[str, Result] = {}  # en memoria: se pierden al reiniciar, y basta para la demo
@@ -107,6 +108,7 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
         f"""<form class="card" method="post" action="/enviar">
   <h3>{name}</h3><p>{what}. {ROUTES_TEXT[key]}</p>
   <input type="hidden" name="team" value="{key}">
+  <input type="hidden" name="idempotency_id" value="{uuid.uuid4()}">
   <input type="hidden" name="company" value="{company}">
   <label>{label} <input name="text" type="{kind}" value="{value}" required maxlength="80"></label>
   {SEND_AT if key == "personas" else ""}
@@ -339,7 +341,7 @@ class Handler(web.Handler):
                     raise KeyError(team)
                 when = form.get("send_at", [""])[0]
                 send_at = datetime.fromisoformat(when).replace(tzinfo=ZoneInfo(config.TIMEZONE)) if when else None
-                result = send_as_team(team, people, form["text"][0], send_at)
+                result = send_as_team(team, people, form["text"][0], send_at, uuid.UUID(form["idempotency_id"][0]))
                 result.company_id, result.back = int(company), back
         except ValueError as error:  # lo que un módulo recibiría al llamar mal a send()
             result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)], back=back)

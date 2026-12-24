@@ -50,7 +50,7 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 
 **Cuándo se usa:** La crea `send()`, una por destinatario. Si el aviso ya existía, la base rechaza la fila y la repetición se anota en el historial del anterior. El worker solo modifica `counted_at`.
 
-**Ejemplo:** La encuesta a Ana y Pedro crea dos filas. Si se vuelve a pedir el mismo día, no crea ninguna.
+**Ejemplo:** La encuesta a Ana y Pedro crea dos filas. Si se vuelve a pedir con el mismo `idempotency_id`, no crea ninguna.
 
 | Campo | Tipo | Para qué |
 | --- | --- | --- |
@@ -59,8 +59,9 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 | `company_id` | bigint | Empresa. Se repite para que el historial no cruce tablas |
 | `type_key` | texto | Tipo de aviso. Se repite por lo mismo |
 | `recipient_id` | bigint | Persona, según su identificador en el monolito |
-| `event_key` | texto | De qué trata: se calcula de los datos, como `survey_id=7`. Incluye la hora si fue programada. Con `unique_by`, solo el id, como `login_id=a1` |
-| `event_day` | fecha | Día del aviso. Solo en la PoC: con los cuatro campos anteriores forma la UQ que evita repetidos. Vacío si la definición usa `unique_by`: ahí la UQ no incluye el día |
+| `idempotency_id` | uuid | Lo entrega quien llama, igual en cada reintento. UQ con empresa, tipo y persona: el mismo id nunca crea otro aviso |
+| `event_key` | texto | De qué trata: se calcula de los datos, como `survey_id=7`. Incluye la hora si fue programada |
+| `event_day` | fecha | Día del aviso. Solo en la PoC: con los cuatro campos anteriores forma la UQ de respaldo, por si llega un id nuevo en cada llamada |
 | `limited` | booleano | Si cuenta para el espaciado. Falso en lo crítico |
 | `counted_at` | fecha y hora | Cuándo ocupó un cupo. Evita contarla dos veces si sale por dos canales o se reintenta |
 | `created_at` | fecha y hora | Cuándo se registró |

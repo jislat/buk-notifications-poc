@@ -2,6 +2,7 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -16,6 +17,7 @@ def enqueue(
     notification: Notification,
     recipients: Sequence[Recipient],
     data: Mapping[str, Any],
+    idempotency_id: UUID,
     source: str | None,
     triggered_by: str | None,
     send_at: datetime | None,
@@ -23,7 +25,10 @@ def enqueue(
 ) -> SendSummary:
     if conn is None:
         with repository.connect() as own:
-            return enqueue(notification, recipients, data, source, triggered_by, send_at, own)
+            return enqueue(notification, recipients, data, idempotency_id, source, triggered_by, send_at, own)
+
+    if not isinstance(idempotency_id, UUID) or not idempotency_id.int:
+        raise ValueError("idempotency_id debe ser un UUID")
 
     # Sin repetidos y en orden fijo: dos llamadas simultáneas con las mismas
     # personas en distinto orden se bloquearían entre sí (deadlock).
@@ -41,9 +46,7 @@ def enqueue(
     rendered = {r.id: notification.render(r, data) for r in people}
     plans = {r.id: policy.plan(notification.category, r.addresses) for r in people}
 
-    # Con unique_by, el id basta: ni el día ni la hora programada crean otro aviso
-    by_id = bool(notification.unique_by)
-    day = None if by_id else (send_at or datetime.now(timezone.utc)).astimezone(ZoneInfo(TIMEZONE)).date()
+    day = (send_at or datetime.now(ZoneInfo(TIMEZONE))).astimezone(ZoneInfo(TIMEZONE)).date()
 
     # Si ya hay una transacción abierta, esto es un savepoint dentro de ella
     with conn.transaction():
@@ -51,15 +54,15 @@ def enqueue(
             conn, people[0].company_id, notification.key, source, triggered_by, data
         )
         # Una hora programada es intencional: 9:00 y 18:00 son dos avisos, no una repetición
-        at = f" @ {send_at.astimezone(timezone.utc).isoformat()}" if send_at and not by_id else ""
+        at = f" @ {send_at.astimezone(timezone.utc).isoformat()}" if send_at else ""
         subjects = [(r.id, rendered[r.id][1] + at) for r in people]
         created = repository.insert_notifications(
-            conn, request_id, subjects, day,
+            conn, request_id, idempotency_id, subjects, day,
             limited=policy.route_for(notification.category).limited,
         )
         repeated = [(id_, subject) for id_, subject in subjects if id_ not in created]
         if repeated:
-            repository.record_repeats(conn, request_id, repeated, day)
+            repository.record_repeats(conn, request_id, idempotency_id, repeated, day)
         rows = [
             repository.NewDelivery(
                 notification_id=created[r.id],

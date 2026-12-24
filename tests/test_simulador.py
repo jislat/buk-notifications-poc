@@ -134,5 +134,5 @@ def test_repetir_un_envio_explica_por_que_no_salio(conn):
     send_as_team("personas", [ana], "2026")
     repeated = send_as_team("personas", [ana], "2026")
     page = simulador.render_result(conn, repeated)
-    assert "ya se había pedido hoy" in page
-    assert "ya se había pedido hoy" not in simulador.render_result(conn, send_as_team("personas", [ana], "2027"))
+    assert "es un aviso repetido" in page
+    assert "es un aviso repetido" not in simulador.render_result(conn, send_as_team("personas", [ana], "2027"))

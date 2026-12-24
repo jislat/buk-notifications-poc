@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import psycopg
 from psycopg.rows import dict_row
@@ -75,44 +76,44 @@ def insert_request(
 
 
 def record_repeats(
-    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date | None
+    conn: psycopg.Connection, request_id: int, idempotency_id: UUID, people: Sequence[tuple[int, str]], day: date
 ) -> None:
     """Deja constancia de lo que no se envió, en el historial del aviso anterior."""
     conn.execute(
         """INSERT INTO delivery_events (delivery_id, event, detail)
            SELECT previous.id, 'repeated',
-                  CASE WHEN %s::date IS NULL THEN 'mismo id' ELSE 'mismos datos el mismo día' END
+                  CASE WHEN previous.same_id THEN 'mismo id' ELSE 'mismos datos el mismo día' END
                       || COALESCE(', la pidió ' || r.source, '')
            FROM notification_requests r
            CROSS JOIN unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)
            CROSS JOIN LATERAL (
-               SELECT d.id FROM notifications n JOIN deliveries d ON d.notification_id = n.id
-               WHERE n.company_id = r.company_id AND n.recipient_id = p.recipient_id
-                 AND n.type_key = r.type_key AND n.event_key = p.event_key
-                 AND n.event_day IS NOT DISTINCT FROM %s::date
-               ORDER BY d.id LIMIT 1
+               SELECT d.id, n.idempotency_id IS NOT DISTINCT FROM %s AS same_id
+               FROM notifications n JOIN deliveries d ON d.notification_id = n.id
+               WHERE n.company_id = r.company_id AND n.recipient_id = p.recipient_id AND n.type_key = r.type_key
+                 AND (n.idempotency_id = %s OR n.event_key = p.event_key AND n.event_day = %s)
+               ORDER BY same_id DESC, d.id LIMIT 1
            ) AS previous
            WHERE r.id = %s""",
-        (day, [p[0] for p in people], [p[1] for p in people], day, request_id),
+        ([p[0] for p in people], [p[1] for p in people], idempotency_id, idempotency_id, day, request_id),
     )
 
 
 def insert_notifications(
-    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date | None,
+    conn: psycopg.Connection, request_id: int, idempotency_id: UUID, people: Sequence[tuple[int, str]], day: date,
     limited: bool,
 ) -> dict[int, int]:
     """Inserta una por persona y descarta las repetidas. Devuelve {recipient_id: id}."""
     rows = conn.execute(
         """INSERT INTO notifications (request_id, company_id, type_key, recipient_id, event_key,
-                                      event_day, limited)
-           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key, %s::date, %s
+                                      event_day, limited, idempotency_id)
+           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key, %s, %s, %s
            FROM notification_requests r,
                 unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)
            WHERE r.id = %s
            ORDER BY p.recipient_id
            ON CONFLICT DO NOTHING
            RETURNING recipient_id, id""",
-        (day, limited, [p[0] for p in people], [p[1] for p in people], request_id),
+        (day, limited, idempotency_id, [p[0] for p in people], [p[1] for p in people], request_id),
     ).fetchall()
     return dict(rows)
 
