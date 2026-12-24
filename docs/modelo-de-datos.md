@@ -128,11 +128,11 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 
 ### company_settings
 
-*En la PoC.* Guarda lo que cada empresa cambia del valor estándar: cuántos avisos recibe cada persona y en qué período. Solo tienen fila las empresas que piden algo distinto.
+*En la PoC.* Guarda las excepciones de una empresa al espaciado estándar: cuántos avisos recibe cada persona y en qué período. La política de Buk rige para todas; solo tienen fila los casos particulares.
 
-**Cuándo se usa:** La modifica un administrador, y vale de inmediato para todas sus personas, salvo las que tienen un valor propio en `user_settings`. El worker la lee antes de enviar. En la solución final, una empresa sin fila usa el estándar; en la PoC, no tiene límite.
+**Cuándo se usa:** La modifica un administrador de Buk, por ejemplo tras recibir muchos comentarios de esa empresa. Vale de inmediato para todas sus personas, salvo las que tienen un valor propio en `user_settings`. El worker la lee antes de enviar. En la solución final, una empresa sin fila usa el estándar; en la PoC, no tiene límite.
 
-**Ejemplo:** El estándar es de 3 avisos por hora. Clínica Araucaria pide 2, y basta con cambiar una fila.
+**Ejemplo:** El estándar es de 3 avisos por hora. Clínica Araucaria reclama que son demasiados: un administrador agrega una fila con 2.
 
 | Campo | Tipo | Para qué |
 | --- | --- | --- |
@@ -228,11 +228,11 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 
 ### user_settings
 
-*Solución final.* Guarda el espaciado propio de una persona, cuando es distinto al de su empresa. Existe porque no todas toleran la misma cantidad de avisos.
+*Solución final.* Guarda la excepción de una persona, cuando necesita un espaciado distinto al de su empresa. Es para casos puntuales, no una preferencia que cada uno elija.
 
-**Cuándo se usa:** La modifica la persona o un administrador. El worker busca primero aquí; si no hay fila, usa la de la empresa, y si tampoco hay, el estándar. Así no se copia un valor a cada persona, y quien entra a la empresa ya tiene uno.
+**Cuándo se usa:** La modifica solo un administrador de Buk. El worker busca primero aquí; si no hay fila, usa la de la empresa, y si tampoco hay, el estándar. Así no se copia un valor a cada persona, y quien entra a la empresa ya tiene uno.
 
-**Ejemplo:** La empresa de Ana permite 3 por hora y ella prefiere 1. Si la empresa sube a 5, Ana sigue en 1 y los demás pasan a 5.
+**Ejemplo:** Ana reclama que recibe demasiados avisos, y un administrador le deja 1 por hora. Si después su empresa cambia a 5, Ana sigue en 1 y los demás pasan a 5.
 
 | Campo | Tipo | Para qué |
 | --- | --- | --- |
