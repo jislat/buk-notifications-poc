@@ -139,6 +139,12 @@ Las definiciones no cambian. Por ejemplo, para Teams, en `ejemplo/canales.py`:
 
 Después, `docker compose restart worker web`.
 
+## Supuestos
+
+- **Roles y permisos:** ya están definidos en el monolito, y quien origina una notificación está autorizado a hacerlo.
+  La central no los valida; guarda quién la originó (`source` y `triggered_by`), según lo que informa cada módulo.
+- **Direcciones:** el monolito entrega el correo y las demás direcciones de cada persona.
+
 ## Garantías
 
 - **Sin duplicados al registrar:** dos llamadas con el mismo `event_key` crean una sola entrega por persona y canal.
