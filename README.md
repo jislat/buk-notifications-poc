@@ -88,7 +88,7 @@ En el equipo solo hace falta Docker con Compose v2. Para cambiar una versión, e
 | `central/worker.py` | Toma pendientes, envía y reintenta |
 | `central/web.py` | Historial en el navegador, de solo lectura |
 | `central/channels/` | Un adaptador por canal |
-| `central/schema.sql` | Modelo de datos |
+| `central/schema.sql` | Modelo de datos. Cada tabla y campo se explica en [`docs/modelo-de-datos.md`](docs/modelo-de-datos.md) |
 | `ejemplo/` | Módulos del monolito que usan la central, demo y simulador |
 
 ## Canales y jerarquía
