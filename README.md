@@ -9,11 +9,10 @@ BirthNotification = define_notification(
     category="celebration",
     title="¡Feliz cumpleaños, {first_name}!",
     body="Todo el equipo te desea un gran día.",
-    event_key="birthday:{year}",   # evita duplicados
     priority="low",
 )
 
-BirthNotification.send(recipients=[ana, pedro], data={"year": 2026})
+BirthNotification.send(recipients=[ana, pedro])
 ```
 
 `send()` guarda y retorna. Un worker aparte hace los envíos.
@@ -32,10 +31,10 @@ docker compose run --rm app python -m ejemplo history 1 3 # Luisa, con reintento
 ```
 
 **Simulador:** abre <http://localhost:8000/enviar>. Envía como cada equipo y provoca los casos borde: spam de varios
-equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, clave vencida, datos faltantes, una transacción
-que se revierte, canales apagados, la jerarquía de respaldo, prioridades y un worker que muere. El resultado se
-actualiza solo: un panel muestra cuándo cada aviso está en cola, enviándose y enviado. El proveedor simulado tarda
-1 segundo para que se alcance a ver (`FAKE_LATENCY_SECONDS`).
+equipos, con y sin límite diario, llamadas repetidas o simultáneas, proveedor caído, clave vencida, envío programado,
+datos faltantes, una transacción que se revierte, canales apagados, la jerarquía de respaldo, prioridades y un worker
+que muere. El resultado se actualiza solo: un panel muestra cuándo cada aviso está en cola, enviándose y enviado. El
+proveedor simulado tarda 1 segundo para que se alcance a ver (`FAKE_LATENCY_SECONDS`).
 
 **Historial visual:** abre <http://localhost:8000>. Permite filtrar por empresa, persona y estado, y ver el recorrido
 de cada envío. Las empresas son ficticias y están en `ejemplo/directorio.py`; la central solo guarda su id. Si el
@@ -139,6 +138,35 @@ Las definiciones no cambian. Por ejemplo, para Teams, en `ejemplo/canales.py`:
 
 Después, `docker compose restart worker web`.
 
+## Repetidos y fecha de envío
+
+**Repetidos:** la central los reconoce sola; los equipos no declaran nada. El mismo tipo, a la misma persona, con los
+mismos `data` y el mismo día es un solo aviso. La repetición queda anotada en el historial, con quién la pidió. Si `data`
+lleva algo que siempre cambia, como la hora exacta, no se detecta.
+
+**Fecha:** `send(..., send_at=datetime(2026, 12, 28, 15, 0, tzinfo=ZoneInfo("America/Santiago")))`. El texto y la
+dirección quedan fijos al llamar, y todavía no se puede cancelar.
+
+### Cómo se extiende a recurrencia y frecuencia
+
+No está en la PoC. Cuándo y cada cuánto se envía irá en una **programación**, aparte de la definición. Las dos APIs
+actuales no cambian: la programación calcula la ocasión y llama a `send()`.
+
+```python
+schedule(                              # nueva, por fecha
+    ReminderNotification,
+    audience=active_employees,         # se evalúa en cada ocasión
+    starts_at=datetime(2027, 1, 4, 6, 0, tzinfo=ZoneInfo("America/Santiago")),
+    repeats="FREQ=MONTHLY;BYDAY=1MO",  # RRULE; sin esto, es una fecha única
+)
+on_event("course.progressed", CourseProgressNotification, min_interval=timedelta(days=3))  # nueva, por evento
+
+# Lo que hace por dentro en cada ocasión, con la API de hoy:
+ReminderNotification.send(audience(), {"occurrence": "2027-01-04T06:00"}, send_at=occurrence)
+```
+
+Como la ocasión va en `data`, si el programador se ejecuta dos veces la segunda se reconoce como repetida.
+
 ## Supuestos
 
 - **Roles y permisos:** ya están definidos en el monolito, y quien origina una notificación está autorizado a hacerlo.
@@ -147,7 +175,7 @@ Después, `docker compose restart worker web`.
 
 ## Garantías
 
-- **Sin duplicados al registrar:** dos llamadas con el mismo `event_key` crean una sola entrega por persona y canal.
+- **Sin duplicados al registrar:** si dos llamadas iguales llegan juntas, una restricción única en la base deja pasar una.
 - **Junto con el negocio:** con `conn`, el aviso se confirma o se revierte con la entidad (`ejemplo/clima.py`).
 - **Varios workers:** no toman el mismo envío a la vez. Si uno muere, otro lo retoma a los 5 minutos.
 - **Límite diario exacto:** se cuenta de a un worker por persona, así que no se excede aunque varios envíen a la vez.
@@ -165,5 +193,5 @@ y los workers reciben de ahí. Las definiciones, `send()`, la política y los ca
 
 ## Fuera de la PoC
 
-Preferencias de cada persona, webhook de SendGrid e inicio de sesión para el historial.
-Están diseñados en el documento. Los estados `delivered` y `bounced` ya existen en el modelo para el webhook.
+Lanzamiento automático por evento o con recurrencia, preferencias de cada persona, webhook de SendGrid e inicio de
+sesión para el historial. Están diseñados en el documento. Los estados `delivered` y `bounced` ya existen en el modelo para el webhook.
