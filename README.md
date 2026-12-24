@@ -30,9 +30,11 @@ docker compose up -d                   # base de datos, worker y web
 
 El historial parte vacío: se llena con lo que envíes.
 
-1. Abre el **simulador** en <http://localhost:8000/enviar>, elige una empresa y envía como uno de sus equipos.
-2. Mira el envío en vivo: en cola, enviándose y enviado.
-3. Prueba los casos borde: spam con límite diario, proveedor caído y canales apagados.
+1. Abre el **simulador** en <http://localhost:8000/enviar> y elige la empresa, el equipo y las personas. Cada una muestra
+   por dónde le llega, qué respaldos tiene o por qué no le llega.
+2. Apaga un canal y mira cómo cambia. Los cumpleaños no tienen respaldo; las alertas pasan a WhatsApp y después a SMS.
+3. Envía y míralo en vivo. En "Más pruebas" hay casos borde (spam con límite, proveedor caído y canales apagados) y
+   correo real.
 4. Revisa el **historial** en <http://localhost:8000>. Filtra por empresa, persona y estado, y abre un envío para ver su
    recorrido.
 
@@ -54,7 +56,7 @@ El correo es simulado: cada uno queda como HTML en `outbox/`. Para enviar correo
 copia `.env.example` a `.env`, completa los datos de SendGrid y repite `docker compose up -d`.
 El remitente debe estar verificado en SendGrid. Las direcciones `@example.com` siguen simuladas.
 
-Para probar, usa la sección **Correo real** del simulador: escribe tu correo y envía, por ejemplo, dos avisos a la vez
+Para probar, abre "Más pruebas" en el simulador y usa **Correo real**: escribe tu correo y envía, por ejemplo, dos avisos a la vez
 para comprobar que llega uno. También se puede por consola:
 
 ```bash
