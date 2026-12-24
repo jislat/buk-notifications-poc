@@ -4,6 +4,7 @@ import json
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -73,31 +74,56 @@ def insert_request(
     return row[0]
 
 
+def record_repeats(
+    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date
+) -> None:
+    """Deja constancia de lo que no se envió, en el historial del aviso anterior."""
+    conn.execute(
+        """INSERT INTO delivery_events (delivery_id, event, detail)
+           SELECT previous.id, 'repeated', 'mismos datos el mismo día' || COALESCE(', la pidió ' || r.source, '')
+           FROM notification_requests r
+           CROSS JOIN unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)
+           CROSS JOIN LATERAL (
+               SELECT d.id FROM notifications n JOIN deliveries d ON d.notification_id = n.id
+               WHERE n.company_id = r.company_id AND n.recipient_id = p.recipient_id
+                 AND n.type_key = r.type_key AND n.event_key = p.event_key
+                 AND n.event_day = %s
+               ORDER BY d.id LIMIT 1
+           ) AS previous
+           WHERE r.id = %s""",
+        ([p[0] for p in people], [p[1] for p in people], day, request_id),
+    )
+
+
 def insert_notifications(
-    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], limited: bool
+    conn: psycopg.Connection, request_id: int, people: Sequence[tuple[int, str]], day: date,
+    limited: bool,
 ) -> dict[int, int]:
-    """Inserta una por persona y omite las repetidas. Devuelve {recipient_id: id}."""
+    """Inserta una por persona y descarta las repetidas. Devuelve {recipient_id: id}."""
     rows = conn.execute(
-        """INSERT INTO notifications (request_id, company_id, type_key, recipient_id, event_key, limited)
-           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key, %s
+        """INSERT INTO notifications (request_id, company_id, type_key, recipient_id, event_key,
+                                      event_day, limited)
+           SELECT r.id, r.company_id, r.type_key, p.recipient_id, p.event_key, %s, %s
            FROM notification_requests r,
                 unnest(%s::bigint[], %s::text[]) AS p(recipient_id, event_key)
            WHERE r.id = %s
            ORDER BY p.recipient_id
            ON CONFLICT DO NOTHING
            RETURNING recipient_id, id""",
-        (limited, [p[0] for p in people], [p[1] for p in people], request_id),
+        (day, limited, [p[0] for p in people], [p[1] for p in people], request_id),
     ).fetchall()
     return dict(rows)
 
 
-def insert_deliveries(conn: psycopg.Connection, rows: Sequence[NewDelivery]) -> None:
+def insert_deliveries(
+    conn: psycopg.Connection, rows: Sequence[NewDelivery], send_at: datetime | None
+) -> None:
     conn.execute(
         """WITH created AS (
                INSERT INTO deliveries
                    (notification_id, channel, address, payload, priority, status, status_reason,
-                    fallback_order)
-               SELECT * FROM unnest(%s::bigint[], %s::text[], %s::text[], %s::jsonb[], %s::smallint[],
+                    fallback_order, next_attempt_at)
+               SELECT *, COALESCE(%s::timestamptz, now()) FROM unnest(%s::bigint[], %s::text[], %s::text[], %s::jsonb[], %s::smallint[],
                                     %s::text[], %s::text[], %s::smallint[])
                RETURNING id, status, status_reason
            )
@@ -105,6 +131,7 @@ def insert_deliveries(conn: psycopg.Connection, rows: Sequence[NewDelivery]) -> 
            SELECT id, CASE status WHEN 'pending' THEN 'queued' ELSE status END, status_reason
            FROM created""",
         (
+            send_at,
             [r.notification_id for r in rows],
             [r.plan.channel for r in rows],
             [r.plan.address for r in rows],
@@ -348,6 +375,8 @@ def history(
             """SELECT n.recipient_id, n.type_key, n.event_key, n.created_at, r.source, r.triggered_by,
                       d.id AS delivery_id, d.channel, d.address, d.status, d.status_reason,
                       d.last_error, d.attempts, d.sent_at, d.payload, d.provider_message_id,
+                      d.status = 'pending' AND d.attempts = 0 AND d.next_attempt_at > now() AS scheduled,
+                      d.next_attempt_at,
                       (SELECT json_agg(json_build_object(
                                   'event', e.event, 'detail', e.detail,
                                   'at', to_char(e.occurred_at AT TIME ZONE 'UTC',

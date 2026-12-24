@@ -1,15 +1,15 @@
 """Parte 1.1: definir una notificación en un solo lugar, sin mencionar canales."""
+import hashlib
 import string
-import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import psycopg
 
 from .models import Content, Recipient, SendSummary
 
-ALLOW_REPEATS = "__allow_repeats__"  # para tipos que sí pueden repetirse
 PRIORITIES = {"high": 1, "normal": 5, "low": 9}
 
 REGISTRY: dict[str, "Notification"] = {}
@@ -41,22 +41,22 @@ class Notification:
     category: str
     title: str
     body: str
-    event_key: str
     priority: str
 
     def variables(self) -> set[str]:
-        return _variables(self.title) | _variables(self.body) | _variables(self.event_key)
+        return _variables(self.title) | _variables(self.body)
 
     def render(self, recipient: Recipient, data: Mapping[str, Any]) -> tuple[Content, str]:
-        """Devuelve el contenido y la clave que identifica al evento."""
+        """Devuelve el contenido y de qué trata, para reconocer una repetición."""
         values = {**data, "first_name": recipient.first_name}
         missing = self.variables() - values.keys()
         if missing:
             raise MissingVariables(f"{self.key}: faltan {', '.join(sorted(missing))}")
         content = Content(self.title.format_map(values), self.body.format_map(values))
-        if self.event_key == ALLOW_REPEATS:
-            return content, str(uuid.uuid4())
-        return content, self.event_key.format_map(values)
+        subject = ", ".join(f"{name}={data[name]}" for name in sorted(data))
+        if len(subject) > 200:
+            subject = hashlib.sha256(subject.encode()).hexdigest()
+        return content, subject
 
     def send(
         self,
@@ -65,12 +65,16 @@ class Notification:
         *,
         source: str | None = None,
         triggered_by: str | None = None,
+        send_at: datetime | None = None,
         conn: psycopg.Connection | None = None,
     ) -> SendSummary:
-        """Parte 1.2. Con `conn`, comparte la transacción del evento de negocio."""
+        """Parte 1.2. Con `conn`, comparte la transacción del evento de negocio.
+
+        Con `send_at`, sale en esa fecha y hora. Sin ella, de inmediato.
+        """
         from .service import enqueue  # aquí para evitar una importación circular
 
-        return enqueue(self, recipients, data or {}, source, triggered_by, conn)
+        return enqueue(self, recipients, data or {}, source, triggered_by, send_at, conn)
 
 
 def define_notification(
@@ -80,11 +84,11 @@ def define_notification(
     category: str,
     title: str,
     body: str,
-    event_key: str,
     priority: str = "normal",
 ) -> Notification:
-    notification = Notification(key, team, category, title, body, event_key, priority)
-    for name in ("key", "team", "category", "title", "body", "event_key"):
+    """Qué se comunica. No dice por dónde, cuándo ni cada cuánto."""
+    notification = Notification(key, team, category, title, body, priority)
+    for name in ("key", "team", "category", "title", "body"):
         if not getattr(notification, name).strip():
             raise DefinitionError(f"{key or 'sin clave'}: falta {name}")
     if priority not in PRIORITIES:

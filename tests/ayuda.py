@@ -11,5 +11,5 @@ def rows(conn, query):
 
 
 def definition(**changes):
-    values = dict(key="x", team="t", category="survey", title="a", body="b", event_key="k")
+    values = dict(key="x", team="t", category="survey", title="a", body="b")
     return define_notification(**{**values, **changes})

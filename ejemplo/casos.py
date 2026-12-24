@@ -3,7 +3,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import psycopg
 
@@ -124,7 +124,7 @@ def no_address(conn: psycopg.Connection, result: Result) -> None:
 def missing_data(conn: psycopg.Connection, result: Result) -> None:
     before = counts(conn)
     try:
-        personas.BirthNotification.send([ana], {}, conn=conn)  # falta `year`
+        otros_equipos.VacationNotification.send([ana], {}, conn=conn)  # falta `days`
     except MissingVariables as error:
         result.lines.append(f"send() falló: {error}")
     result.lines += [f"Antes: {before}", f"Después: {counts(conn)}"]
@@ -174,6 +174,13 @@ def expired_key(conn: psycopg.Connection, result: Result) -> None:
     repository.pause_channel(conn, "email", 8, "HTTP 401 simulado: clave vencida")
     result.add("send()", personas.BirthNotification.send(
         [person(new_id(), "Valentina", email="valentina@example.com")], {"year": 2026}, source="personas", conn=conn))
+
+
+def scheduled(conn: psycopg.Connection, result: Result) -> None:
+    send_at = datetime.now(timezone.utc) + timedelta(seconds=10)
+    result.add("send(send_at=...)", personas.BirthNotification.send(
+        [person(new_id(), "Valentina", email="valentina@example.com")], {"year": 2026},
+        source="personas", send_at=send_at, conn=conn))
 
 
 def urgent_first(conn: psycopg.Connection, result: Result) -> None:
@@ -267,6 +274,8 @@ CASES: dict[str, Case] = {
         "El de Mario falla sin reintentos. El de Ana sale igual.", bad_address),
     "sin-correo": Case("Persona sin correo",
         "El de Sofía no se puede enviar porque falta su dirección. El de Ana sale igual.", no_address),
+    "programado": Case("Enviar en una fecha y hora",
+        "Queda programado y sale solo a los 10 segundos.", scheduled),
     "faltan-datos": Case("Faltan datos",
         "send() avisa qué falta y no guarda nada.", missing_data),
     "revertir": Case("El negocio falla después de notificar",
@@ -300,13 +309,15 @@ def run_case(key: str) -> Result:
     return result
 
 
-def send_as_team(team: str, people: list[Recipient], text: str) -> Result:
+def send_as_team(
+    team: str, people: list[Recipient], text: str, send_at: datetime | None = None
+) -> Result:
     """Envío libre: lo que haría cada equipo desde su módulo."""
     names = ", ".join(person.first_name for person in people) or "nadie"
     result = Result(f"Envío del equipo {team.capitalize()}", f"Destinatarios: {names}.")
     with psycopg.connect(repository.config.DATABASE_URL, autocommit=True) as conn:
         if team == "personas":
-            result.add("send()", personas.celebrate_birthdays(people, date(int(text), 1, 1)))
+            result.add("send()", personas.celebrate_birthdays(people, date(int(text), 1, 1), send_at))
         elif team == "clima":
             survey_id = clima.create_survey(conn, text, "2026-12-31", people, "simulador")
             result.request_ids.append(survey_request(conn, survey_id))

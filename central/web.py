@@ -35,6 +35,7 @@ EVENTS = {
     **STATUSES,
     "queued": "En cola",
     "activated": "Se activa como respaldo",
+    "repeated": "Se pidió de nuevo y no se envió",
     "held": "Canal en pausa, vuelve a la cola",
     "retry_scheduled": "Error temporal, se reintentará",
 }
@@ -52,17 +53,21 @@ def render_row(row: Mapping[str, Any], opened: bool = False) -> str:
         f"{escape(event['detail'] or '')}</li>"
         for event in row["events"] or []
     )
+    status, name = ("scheduled", "Programado") if row["scheduled"] else (row["status"], STATUSES[row["status"]])
+    if row["scheduled"]:
+        due = row["next_attempt_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        events += f"<li><time>{due}</time> <b>Sale en esta fecha</b></li>"
     return f"""<details{' open' if opened else ''}>
   <summary>
     <time>{created}</time>
     <span class="who">Persona {text['recipient_id']}<small>{text.get('address', 'sin dirección')}</small></span>
     <span class="what">{escape(row['payload']['title'])}<small>{text['type_key']} por {text['channel']}</small></span>
-    <span class="status {row['status']}">{STATUSES[row['status']]}</span>
+    <span class="status {status}">{name}</span>
   </summary>
   <div class="detail">
     <section><h3>Contenido</h3><p>{escape(row['payload']['body'])}</p></section>
     <section><h3>Origen</h3><p>{text.get('source', '-')}, por {text.get('triggered_by', '-')}</p>
-      <h3>Evento</h3><p>{text['event_key']}</p></section>
+      <h3>Tema</h3><p>{text['event_key'] or 'sin datos'}</p></section>
     <section><h3>Recorrido</h3><ol>{events}</ol>
       <p>Intentos: {row['attempts']}{f' · {reason}' if reason else ''}</p>{receipt}</section>
   </div>

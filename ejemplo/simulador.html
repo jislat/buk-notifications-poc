@@ -18,6 +18,7 @@ main > p { margin: 0 0 14px; }
 fieldset { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
 legend { margin-bottom: 4px; padding: 0; font-size: 13px; color: #52616f; }
 .card div > small { margin-top: 6px; }
+.card input[type=datetime-local] { width: 100%; }
 .card input[type=email] { width: min(100%, 340px); }
 .check { display: flex; align-items: center; gap: 8px; font-size: 15px; color: inherit; }
 .check input { width: 18px; height: 18px; }
@@ -34,6 +35,7 @@ legend { margin-bottom: 4px; padding: 0; font-size: 13px; color: #52616f; }
 .route { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .route i { position: relative; flex: 1; height: 28px; border-bottom: 2px dashed currentColor; font-style: normal; }
 .route b { position: absolute; bottom: 0; left: 0; font-size: 24px; line-height: 1.2; }
+.progress.scheduled { border-color: #a9d5db; background: #eaf6f7; color: #0d5560; }
 .progress.sending .route b { animation: fly 1.1s infinite ease-in-out; }
 .progress.retry, .progress.paused, .progress.queued { border-color: #ecd9a6; background: #fff8e6; color: #7a4d00; }
 .progress.done { border-color: #a9dcbc; background: #e6f7ec; color: #14612f; }

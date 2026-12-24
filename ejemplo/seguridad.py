@@ -12,7 +12,6 @@ LoginNotification = define_notification(
     category="security",
     title="Nuevo inicio de sesión desde {city}",
     body="Hola {first_name}, si no fuiste tú, cambia tu contraseña.",
-    event_key="login:{login_id}",
     priority="high",
 )
 

@@ -6,7 +6,7 @@ from central.definition import DefinitionError
 
 
 @pytest.mark.parametrize("changes", [
-    {"title": ""}, {"event_key": " "},
+    {"title": ""}, 
     {"body": "Hola {nombre"}, {"body": "{a.b}"}, {"priority": "urgente"},
 ])
 def test_definicion_incorrecta_falla_al_iniciar(changes):

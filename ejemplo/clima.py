@@ -11,7 +11,6 @@ SurveyNotification = define_notification(
     category="survey",
     title="Tienes una encuesta pendiente: {survey_name}",
     body="Hola {first_name}, puedes responderla hasta el {deadline}.",
-    event_key="survey:{survey_id}",
 )
 
 

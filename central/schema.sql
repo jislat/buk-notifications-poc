@@ -31,12 +31,13 @@ CREATE TABLE IF NOT EXISTS notifications (
     company_id   bigint NOT NULL,
     type_key     text NOT NULL,
     recipient_id bigint NOT NULL,
-    event_key    text NOT NULL,
+    event_key    text NOT NULL,              -- de qué trata: sus datos, como survey_id=7
+    event_day    date NOT NULL,
     created_at   timestamptz NOT NULL DEFAULT now(),
     limited      boolean NOT NULL DEFAULT true,  -- falso si es crítica: no cuenta para el límite diario
     counted_at   timestamptz,                    -- cuándo ocupó un cupo del día
-    -- Evita duplicados aunque send() se llame dos veces
-    UNIQUE (company_id, type_key, recipient_id, event_key)
+    -- Evita duplicados aunque send() se llame dos veces a la vez
+    CONSTRAINT notifications_once UNIQUE (company_id, type_key, recipient_id, event_key, event_day)
 );
 CREATE INDEX IF NOT EXISTS notifications_history
     ON notifications (company_id, recipient_id, created_at DESC);
@@ -68,8 +69,19 @@ ALTER TABLE channels
     ADD COLUMN IF NOT EXISTS paused_until timestamptz,
     ADD COLUMN IF NOT EXISTS pause_reason text;
 ALTER TABLE notifications
+    DROP CONSTRAINT IF EXISTS notifications_company_id_type_key_recipient_id_event_key_key,
+    ADD COLUMN IF NOT EXISTS event_day date,
     ADD COLUMN IF NOT EXISTS limited boolean NOT NULL DEFAULT true,
     ADD COLUMN IF NOT EXISTS counted_at timestamptz;
+UPDATE notifications SET event_day = (created_at AT TIME ZONE 'America/Santiago')::date WHERE event_day IS NULL;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_constraint WHERE conname = 'notifications_once') THEN
+        ALTER TABLE notifications
+            ALTER COLUMN event_day SET NOT NULL,
+            ADD CONSTRAINT notifications_once
+                UNIQUE (company_id, type_key, recipient_id, event_key, event_day);
+    END IF;
+END $$;
 ALTER TABLE deliveries ADD COLUMN IF NOT EXISTS fallback_order smallint;
 DO $$ BEGIN
     IF NOT EXISTS (SELECT FROM pg_constraint

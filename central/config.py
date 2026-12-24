@@ -14,6 +14,7 @@ SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY", "")
 FAKE_LATENCY_SECONDS = float(os.getenv("FAKE_LATENCY_SECONDS", "0"))
 OUTBOX_DIR = os.getenv("OUTBOX_DIR", "outbox")  # correos simulados, para verlos
 
+TIMEZONE = "America/Santiago"  # define qué es "el mismo día" para los duplicados
 MAX_RECIPIENTS = 1000
 MAX_ATTEMPTS = 5
 RETRY_BASE_SECONDS = float(os.getenv("RETRY_BASE_SECONDS", "30"))

@@ -12,6 +12,7 @@ from ejemplo.casos import CASES, REAL_CASES, run_case, send_as_team, send_real
 from ejemplo.directorio import ana, pedro
 
 EXPECTED = {
+    "programado": {"sent": 1},
     "clave": {"sent": 1},
     "spam": {"sent": 6}, "antispam": {"sent": 4, "skipped": 2},
     "repetida": {"sent": 2, "unused": 2}, "simultaneas": {"sent": 2, "unused": 2}, "proveedor": {"failed": 1},
@@ -31,6 +32,7 @@ def test_caso_termina_como_promete(conn, work, monkeypatch, key):
     result = run_case(key)
     conn.execute("UPDATE deliveries SET locked_until = now() - interval '1 second'")  # vence el plazo
     conn.execute("UPDATE channels SET paused_until = now()")  # termina la pausa
+    conn.execute("UPDATE deliveries SET next_attempt_at = now()")  # llega la hora
     while work():
         pass
     assert dict(rows(conn, """SELECT status, count(*) FROM deliveries d JOIN notifications n

@@ -12,8 +12,10 @@ from collections.abc import Mapping
 from html import escape
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from datetime import datetime
 from string import Template
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 import psycopg
 
@@ -37,7 +39,7 @@ SHOWN = 8  # envíos que se muestran abiertos en el resultado
 
 TEAMS = {
     "personas": ("Personas", "Feliz cumpleaños", "Año", "number", "2026",
-                 "Repite el mismo año para ver la deduplicación."),
+                 "Repite el mismo año hoy y no se vuelve a enviar."),
     "clima": ("Clima", "Invitación a una encuesta", "Nombre de la encuesta", "text", "Clima 2026",
               "Se crea la encuesta y sus avisos juntos."),
     "seguridad": ("Seguridad", "Alerta de inicio de sesión", "Ciudad", "text", "Santiago",
@@ -50,6 +52,9 @@ HINTS = {
     12: "correo y Slack", 13: "solo correo",
 }
 CHANNEL_NAMES = {"email": "Correo", "slack": "Slack", "whatsapp": "WhatsApp", "sms": "SMS"}
+SEND_AT = (
+    '<label>Enviar el (opcional, hora de Chile) <input name="send_at" type="datetime-local"></label>'
+)
 ROUTES_TEXT = {
     "personas": "Sale por correo.",
     "clima": "Sale por correo y Slack a la vez.",
@@ -81,6 +86,7 @@ def render_simulator(disabled: set[str], paused: Mapping[str, str], company: int
   <input type="hidden" name="team" value="{key}">
   <input type="hidden" name="company" value="{company}">
   <label>{label} <input name="text" type="{kind}" value="{value}" required maxlength="80"></label>
+  {SEND_AT if key == "personas" else ""}
   <fieldset><legend>Destinatarios</legend>{people}</fieldset>
   <button>Enviar como {name}</button><small>{hint}</small>
 </form>"""
@@ -135,6 +141,10 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     waiting_on = {key for key, in conn.execute(
         """SELECT d.channel FROM deliveries d JOIN notifications n ON n.id = d.notification_id
            WHERE d.status = 'pending' AND n.request_id = ANY(%s)""", (result.request_ids,)).fetchall()}
+    due = conn.execute(
+        """SELECT min(d.next_attempt_at) FROM deliveries d JOIN notifications n ON n.id = d.notification_id
+           WHERE d.status = 'pending' AND d.attempts = 0 AND n.request_id = ANY(%s)
+           HAVING min(d.next_attempt_at) > now()""", (result.request_ids,)).fetchone()
     paused = next((why for key, why in repository.paused_channels(conn).items() if key in waiting_on), None)
     active = counts.get("pending", 0) + counts.get("processing", 0)
     # Si son muchas, se muestra solo la primera llamada y el resto queda en los totales
@@ -153,7 +163,7 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
         f"<p><b>Empresa:</b> {COMPANIES[result.company_id]}</p>"
         f"<p><b>Qué debería pasar:</b> {escape(result.expected)}</p>"
         f'<ul class="lines">{"".join(f"<li>{line}</li>" for line in lines)}</ul>'
-        + (render_progress(counts, retrying, real, paused) if counts else "")
+        + (render_progress(counts, retrying, real, paused, due[0] if due else None) if counts else "")
         + "\n".join(web.render_row(row, opened=True) for row in rows)
         + f'<p><a href="{result.back}">Volver al simulador</a></p>'
     )
@@ -161,7 +171,9 @@ def render_result(conn: psycopg.Connection, result: Result) -> str:
     return PAGE.substitute(style=web.STYLE, nav=NAV, title="Resultado", refresh=live, content=content)
 
 
-def render_progress(counts: dict[str, int], retrying: bool, real: bool, paused: str | None) -> str:
+def render_progress(
+    counts: dict[str, int], retrying: bool, real: bool, paused: str | None, due: datetime | None
+) -> str:
     """Panel que muestra el envío mientras ocurre. `data-phase` guía a simulador.js."""
     waiting = counts.get("pending", 0) + counts.get("processing", 0)
     total = sum(count for status, count in counts.items() if status not in ("standby", "unused"))
@@ -171,6 +183,9 @@ def render_progress(counts: dict[str, int], retrying: bool, real: bool, paused: 
         phase, label = "sending", f"Enviando{how}…"
     elif paused is not None:
         phase, label = "paused", "Canal en pausa: el proveedor rechazó la clave"
+    elif due:
+        local = due.astimezone(ZoneInfo(config.TIMEZONE))
+        phase, label = "scheduled", f"Programado para el {local:%d-%m-%Y a las %H:%M:%S}"
     elif retrying:
         phase, label = "retry", "El proveedor falló. Esperando para reintentar…"
     elif waiting:
@@ -259,7 +274,9 @@ class Handler(web.Handler):
                 team = form["team"][0]
                 if team not in TEAMS:
                     raise KeyError(team)
-                result = send_as_team(team, people, form["text"][0])
+                when = form.get("send_at", [""])[0]
+                send_at = datetime.fromisoformat(when).replace(tzinfo=ZoneInfo(config.TIMEZONE)) if when else None
+                result = send_as_team(team, people, form["text"][0], send_at)
                 result.company_id, result.back = int(company), back
         except ValueError as error:  # lo que un módulo recibiría al llamar mal a send()
             result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)], back=back)

@@ -12,7 +12,7 @@ def print_history(company_id: int, recipient_id: int) -> None:
     if not rows:
         print("Sin notificaciones")
     for row in rows:
-        print(f"\n{row['type_key']} ({row['event_key']}) por {row['channel']} a {row['address']}")
+        print(f"\n{row['type_key']} ({row['event_key'] or 'sin datos'}) por {row['channel']} a {row['address']}")
         print(f"  Estado:    {row['status']} {row['status_reason'] or ''}")
         print(f"  Contenido: {row['payload']['title']}")
         print(f"  Origen:    {row['source'] or '-'}, por {row['triggered_by'] or '-'}")

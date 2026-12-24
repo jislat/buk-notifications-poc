@@ -47,5 +47,5 @@ while (!finished(shown)) {
     }
   }
   show();
-  await wait(200);
+  await wait(shown === "scheduled" ? 1000 : 200);
 }

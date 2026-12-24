@@ -6,7 +6,7 @@ import psycopg
 import pytest
 
 from ayuda import ANA, PEDRO, YEAR, definition, rows
-from central import ALLOW_REPEATS, Recipient, config
+from central import Recipient, config
 from central.definition import MissingVariables
 from ejemplo.clima import create_survey
 from ejemplo.personas import BirthNotification
@@ -29,15 +29,9 @@ def test_misma_clave_en_otra_empresa_si_se_envia(conn):
     assert BirthNotification.send([other], YEAR, conn=conn).created == 1
 
 
-def test_repeticion_permitida_de_forma_explicita(conn):
-    reminder = definition(event_key=ALLOW_REPEATS)
-    reminder.send([ANA], conn=conn)
-    assert reminder.send([ANA], conn=conn).created == 1
-
-
 def test_faltan_datos_no_guarda_nada(conn):
     with pytest.raises(MissingVariables, match="year"):
-        BirthNotification.send([ANA], conn=conn)
+        definition(body="{year}").send([ANA], conn=conn)
     assert rows(conn, "SELECT count(*) FROM notification_requests") == [(0,)]
 
 
