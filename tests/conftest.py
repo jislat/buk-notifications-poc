@@ -15,7 +15,7 @@ import pytest  # noqa: E402
 
 from central import config, repository, worker  # noqa: E402
 from central.definition import REGISTRY  # noqa: E402
-from ejemplo import clima  # noqa: E402
+from ejemplo import clima, directorio  # noqa: E402
 
 
 @pytest.fixture
@@ -23,7 +23,8 @@ def conn():
     with psycopg.connect(config.DATABASE_URL, autocommit=True) as connection:
         repository.create_schema(connection)
         clima.create_schema(connection)
-        connection.execute("TRUNCATE channels, company_settings, notification_requests, surveys RESTART IDENTITY CASCADE")
+        directorio.create_schema(connection)
+        connection.execute("TRUNCATE channels, company_settings, notification_requests, surveys, people RESTART IDENTITY CASCADE")
         yield connection
 
 

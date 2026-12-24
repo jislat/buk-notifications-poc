@@ -31,7 +31,8 @@ docker compose up -d                   # base de datos, worker y web
 El historial parte vacío: se llena con lo que envíes.
 
 1. Abre el **simulador** en <http://localhost:8000/enviar> y elige la empresa, el equipo y las personas. De cada una se ven
-   los datos que tiene registrados.
+   los datos que tiene registrados. Con **Agregar una persona** sumas a alguien real a la empresa, con su correo, teléfono
+   y Slack; queda guardado en la base.
 2. Apaga un canal, envía y abre el resultado para ver por qué salió por otro. Los cumpleaños no tienen respaldo; las
    alertas pasan a WhatsApp y después a SMS.
 3. Envía y míralo en vivo. En "Más pruebas" hay casos borde (spam con límite, proveedor caído y canales apagados) y

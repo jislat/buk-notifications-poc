@@ -20,7 +20,7 @@ import psycopg
 from central import Recipient, config, policy, repository, web
 from central.channels.email import TEST_DOMAIN
 
-from . import clima, personas, seguridad
+from . import clima, directorio, personas, seguridad
 from .casos import CASES, REAL_CASES, Result, run_case, send_as_team, send_real
 from .directorio import COMPANIES, COMPANY, LIMITS, PEOPLE
 
@@ -76,7 +76,7 @@ def render_person(person: Recipient, checked: bool) -> str:
     )
     return f"""<label class="person">
   <input type="checkbox" name="person" value="{person.id}"{' checked' if checked else ''}>
-  <span class="name">{person.first_name}</span>
+  <span class="name">{escape(person.first_name)}</span>
   <ul class="contacts">{contacts or '<li>Sin datos de contacto</li>'}</ul>
 </label>"""
 
@@ -93,6 +93,7 @@ def render_rule(category: str) -> str:
 
 def render_simulator(
     disabled: set[str], paused: Mapping[str, str], company: int = COMPANY, team: str = "personas",
+    added: int | None = None,
 ) -> str:
     name, _, category, label, kind, value = TEAMS[team]
     route = policy.route_for(category)
@@ -116,9 +117,11 @@ def render_simulator(
         for key in route.channels + route.fallback
     )
     members = [person for person in PEOPLE.values() if person.company_id == company]
+    if added in PEOPLE:  # recién agregada: queda primera y es la única elegida
+        members.sort(key=lambda person: person.id != added)
     limit = LIMITS.get(company)
     people = "".join(
-        render_person(person, checked=person in members[:2]) for person in members
+        render_person(person, checked=person in members[:1 if added in PEOPLE else 2]) for person in members
     )
     limit_text = (
         f"Esta empresa permite {limit} aviso{'' if limit == 1 else 's'} al día por persona, sin contar los críticos."
@@ -130,6 +133,7 @@ def render_simulator(
 <h2><i>3</i> Elige a quién avisar</h2>
 <p>{render_rule(category)} Apaga un canal, envía y mira qué cambia:</p>
 <div class="switches">{switches}</div>
+{render_register(company, team)}
 <form class="send" method="post" action="/enviar">
   <input type="hidden" name="team" value="{team}">
   <input type="hidden" name="idempotency_id" value="{uuid.uuid4()}">
@@ -142,6 +146,23 @@ def render_simulator(
 </form>
 {render_more()}"""
     return PAGE.substitute(style=web.STYLE, nav=top("/enviar"), title="Simulador", refresh="", content=content)
+
+
+def render_register(company: int, team: str) -> str:
+    real = (
+        "SendGrid está activo: a esta persona le llegará un correo real. Usa tu correo o el de alguien que haya aceptado."
+        if config.EMAIL_PROVIDER == "sendgrid" else "SendGrid está apagado: su correo se simula."
+    )
+    return f"""<details class="more add"><summary>Agregar una persona a {COMPANIES[company]}</summary>
+<form class="fields" method="post" action="/enviar">
+  <input type="hidden" name="company" value="{company}"><input type="hidden" name="team" value="{team}">
+  <label>Nombre <input name="name" required maxlength="40" autocomplete="off"></label>
+  <label>Correo <input name="email" type="email" maxlength="254" autocomplete="off"></label>
+  <label>Teléfono, para WhatsApp y SMS <input name="phone" type="tel" placeholder="+56912345678" autocomplete="off"></label>
+  <label>Usuario de Slack <input name="slack" maxlength="40" autocomplete="off"></label>
+  <button name="register" value="1">Agregar</button>
+</form>
+<p>{real} Slack, WhatsApp y SMS siempre son simulados.</p></details>"""
 
 
 def render_more() -> str:
@@ -324,7 +345,8 @@ class Handler(web.Handler):
                 return self.respond(400, "Empresa o equipo desconocido")
             with repository.connect() as conn:
                 return self.respond(200, render_simulator(
-                    repository.disabled_channels(conn), repository.paused_channels(conn), int(company), team))
+                    repository.disabled_channels(conn), repository.paused_channels(conn), int(company), team,
+                    int(added) if (added := query.get("added", [""])[0]).isdecimal() else None))
         if url.path == "/resultado":
             result = RESULTS.get(url.query)
             if not result:
@@ -352,6 +374,12 @@ class Handler(web.Handler):
                 repository.set_channel(conn, form["channel"][0], form.get("state") == ["on"])
             return self.redirect(back)
         try:
+            if "register" in form:
+                fields = [form.get(key, [""])[0] for key in ("name", "email", "phone", "slack")]
+                with repository.connect() as conn:
+                    person = directorio.register(conn, int(company), *fields)
+                Handler.people[person.id] = person.first_name
+                return self.redirect(f"{back}&added={person.id}")
             if "case" in form:
                 result = run_case(form["case"][0])
             elif "real" in form:
@@ -365,7 +393,8 @@ class Handler(web.Handler):
                 result = send_as_team(team, people, form["text"][0], send_at, uuid.UUID(form["idempotency_id"][0]))
                 result.company_id, result.back = int(company), back
         except ValueError as error:  # lo que un módulo recibiría al llamar mal a send()
-            result = Result("La central rechazó el envío", "No se guarda nada.", [str(error)], back=back)
+            title = "No se agregó a la persona" if "register" in form else "La central rechazó el envío"
+            result = Result(title, "No se guarda nada.", [str(error)], company_id=int(company), back=back)
         except KeyError:
             return self.respond(400, "Datos incompletos o desconocidos")
         key = uuid.uuid4().hex
@@ -387,6 +416,9 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     with repository.connect() as conn:
         clima.create_schema(conn)
+        directorio.create_schema(conn)
+        directorio.load(conn)
+        Handler.people.update({id_: person.first_name for id_, person in PEOPLE.items()})
         for company, limit in LIMITS.items():
             repository.set_daily_limit(conn, company, limit)
     logging.info("Simulador en http://localhost:%d/enviar", args.port)
