@@ -201,6 +201,6 @@ y los workers reciben de ahí. Las definiciones, `send()`, la política y los ca
 
 ## Fuera de la PoC
 
-Lanzamiento automático por evento o con recurrencia, ventana de repetidos por categoría, espaciado por período (aquí el
+Lanzamiento automático por evento o con recurrencia, ventana de repetidos por categoría, espaciado por período y persona (aquí el
 límite es diario y omite el exceso), edición de textos desde la web, confirmación del proveedor (webhook de SendGrid) e
 inicio de sesión para el historial. Están diseñados en el documento. Los estados `delivered` y `bounced` ya existen en el modelo para el webhook.

@@ -21,6 +21,7 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 | [`category_policies`](#category_policies) | categoría | Solución final |
 | [`category_channels`](#category_channels) | canal de cada categoría | Solución final |
 | [`notification_schedules`](#notification_schedules) | programación o regla de evento | Solución final |
+| [`user_settings`](#user_settings) | persona con un espaciado propio | Solución final |
 | [`user_preferences`](#user_preferences) | categoría o canal desactivado | A futuro |
 
 ## El recorrido de un aviso
@@ -127,17 +128,17 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 
 ### company_settings
 
-*En la PoC.* Guarda lo que cada empresa puede ajustar: cuántos avisos recibe una persona y en qué período. Así una empresa puede ser más estricta que otra con las mismas reglas.
+*En la PoC.* Guarda lo que cada empresa cambia del valor estándar: cuántos avisos recibe cada persona y en qué período. Solo tienen fila las empresas que piden algo distinto.
 
-**Cuándo se usa:** La modifica un administrador. El worker la lee antes de enviar. Si una empresa no tiene fila, no se le aplica ningún límite.
+**Cuándo se usa:** La modifica un administrador, y vale de inmediato para todas sus personas, salvo las que tienen un valor propio en `user_settings`. El worker la lee antes de enviar. En la solución final, una empresa sin fila usa el estándar; en la PoC, no tiene límite.
 
-**Ejemplo:** Clínica Araucaria permite 3 avisos por hora a cada persona; el cuarto espera.
+**Ejemplo:** El estándar es de 3 avisos por hora. Clínica Araucaria pide 2, y basta con cambiar una fila.
 
 | Campo | Tipo | Para qué |
 | --- | --- | --- |
 | `company_id` | bigint | Empresa. PK |
 | `global_daily_limit` | entero | Máximo de avisos por persona al día. Solo en la PoC |
-| (+) `max_notifications` | entero | Cuántos avisos puede recibir una persona por período |
+| (+) `max_notifications` | entero | Cuántos avisos puede recibir cada persona de la empresa por período |
 | (+) `period` | intervalo | Duración del período, como 1 hora |
 | `timezone` | texto | Zona horaria. Define cuándo empieza el día |
 
@@ -224,6 +225,21 @@ En las tablas, **(+)** indica un campo que agrega la solución final a una tabla
 | `event` | texto | Evento que la lanza, si no es por fecha |
 | `min_interval` | intervalo | Tiempo mínimo entre dos avisos a la misma persona |
 | `next_run_at` | fecha y hora | Próxima ocasión. Vacía cuando la recurrencia termina |
+
+### user_settings
+
+*Solución final.* Guarda el espaciado propio de una persona, cuando es distinto al de su empresa. Existe porque no todas toleran la misma cantidad de avisos.
+
+**Cuándo se usa:** La modifica la persona o un administrador. El worker busca primero aquí; si no hay fila, usa la de la empresa, y si tampoco hay, el estándar. Así no se copia un valor a cada persona, y quien entra a la empresa ya tiene uno.
+
+**Ejemplo:** La empresa de Ana permite 3 por hora y ella prefiere 1. Si la empresa sube a 5, Ana sigue en 1 y los demás pasan a 5.
+
+| Campo | Tipo | Para qué |
+| --- | --- | --- |
+| `company_id` | bigint | Empresa de la persona. PK, junto con `recipient_id` |
+| `recipient_id` | bigint | Persona, según su identificador en el monolito. PK |
+| `max_notifications` | entero | Cuántos avisos puede recibir por período |
+| `period` | intervalo | Duración del período, como 1 hora |
 
 ### user_preferences
 
