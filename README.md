@@ -120,10 +120,10 @@ permite 3 y Estudio Lenga, 1.
 
 Las definiciones no cambian. Por ejemplo, para Teams, en `ejemplo/canales.py`:
 
-1. Crear el adaptador, con el mismo contrato que los demás:
+1. Crear el adaptador. Todo canal hereda de `Channel`; si le falta `send()`, falla al cargar el código:
 
    ```python
-   class TeamsChannel:
+   class TeamsChannel(Channel):
        key = "teams"
 
        def send(self, message: Message) -> SendResult:

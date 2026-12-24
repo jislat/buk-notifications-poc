@@ -10,6 +10,7 @@ from typing import Any
 
 from .. import config
 from ..models import Message, SendResult
+from .base import Channel
 
 TEMPLATE = string.Template((Path(__file__).parent / "email.html").read_text(encoding="utf-8"))
 SENDGRID_URL = "https://api.sendgrid.com/v3/mail/send"
@@ -37,7 +38,7 @@ def build_email(message: Message) -> dict[str, Any]:
     }
 
 
-class EmailChannel:
+class EmailChannel(Channel):
     key = "email"
 
     def send(self, message: Message) -> SendResult:

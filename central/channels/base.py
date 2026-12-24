@@ -1,10 +1,12 @@
-from typing import Protocol
+from abc import ABC, abstractmethod
 
 from ..models import Message, SendResult
 
 
-class Channel(Protocol):
+class Channel(ABC):
     """Contrato único: el worker no sabe a qué proveedor le habla."""
     key: str
 
-    def send(self, message: Message) -> SendResult: ...
+    @abstractmethod
+    def send(self, message: Message) -> SendResult:
+        """Entrega el mensaje al proveedor y dice cómo resultó."""

@@ -8,12 +8,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from central import config
-from central.channels import CHANNELS
+from central.channels import CHANNELS, Channel
 from central.models import Content, Message, SendResult
 from central.policy import ROUTES, Route
 
 
-class SimulatedChannel:
+class SimulatedChannel(Channel):
     def __init__(self, key: str, write: Callable[[Content], str]) -> None:
         self.key = key
         self.write = write  # cada canal muestra el mismo contenido a su manera
