@@ -78,7 +78,7 @@ def render_row(
     if row["scheduled"]:
         due = row["next_attempt_at"].astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         events += f"<li><time>{due}</time> <b>Sale en esta fecha</b></li>"
-    return f"""<details{' open' if opened else ''}>
+    return f"""<details data-id="{row['delivery_id']}"{' open' if opened else ''}>
   <summary>
     <time>{created}</time>
     <span class="who">{person}<small>{text.get('address', 'sin dirección')}</small></span>

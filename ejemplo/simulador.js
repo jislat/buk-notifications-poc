@@ -6,6 +6,18 @@ const phaseOf = (node) => node.querySelector("[data-phase]")?.dataset.phase;
 const finished = (phase) => phase === "done" || phase === "none" || !phase;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Lo que la persona abrió o cerró se conserva cuando llega una actualización
+const chosen = new Map();
+main.addEventListener("click", (event) => {
+  const details = event.target.closest("summary")?.parentElement;
+  if (details) chosen.set(details.dataset.id, !details.open); // el clic aún no lo cambia
+});
+function keepChoices(node) {
+  for (const details of node.querySelectorAll("details")) {
+    if (chosen.has(details.dataset.id)) details.open = chosen.get(details.dataset.id);
+  }
+}
+
 const pending = []; // una captura por etapa: de las repetidas basta la última
 let shown = phaseOf(main);
 let since = performance.now();
@@ -13,6 +25,7 @@ let since = performance.now();
 function show() {
   const next = pending[0];
   if (!next) return;
+  keepChoices(next);
   const phase = phaseOf(next);
   if (phase !== shown) {
     if (performance.now() - since < MIN_VISIBLE) return;
